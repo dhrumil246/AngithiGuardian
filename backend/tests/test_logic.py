@@ -1,4 +1,5 @@
 """Checks for the CO logic and the escalation contact order. Run: python -m pytest backend/tests (or python backend/tests/test_logic.py)."""
+import json
 import os
 import sys
 
@@ -190,3 +191,23 @@ def test_escalation_retries_the_list_and_covers_an_empty_one(monkeypatch):
     monkeypatch.setattr(escalate, "load", lambda h: (meta, {"papa": room}, home))
     out = escalate.call({"houseId": "sharma", "roomId": "papa", "index": 0, "round": 1})
     assert out["done"] is True and sent  # nobody to call: Telegram still goes out
+
+
+def test_template_parses_with_pyyaml():
+    """SAM CLI reads the template with PyYAML, which is stricter than cfn-lint (e.g. '?' in cron)."""
+    import yaml
+
+    class Loader(yaml.SafeLoader):
+        pass
+
+    Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
+    template = yaml.load(open(os.path.join(os.path.dirname(__file__), "..", "template.yaml")), Loader=Loader)
+    assert "EscalationStateMachine" in template["Resources"]
+
+
+def test_metric_line_is_valid_emf(capsys):
+    from common import metric
+
+    metric("CO", 41.5, {"House": "sharma", "Room": "papa"})
+    line = json.loads(capsys.readouterr().out)
+    assert line["CO"] == 41.5 and line["_aws"]["CloudWatchMetrics"][0]["Dimensions"] == [["House", "Room"]]

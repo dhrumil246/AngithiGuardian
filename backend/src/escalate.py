@@ -10,7 +10,7 @@ import boto3
 from botocore.exceptions import ClientError
 from boto3.dynamodb.conditions import Key
 
-from common import house, log_event, now_ms, push, telegram
+from common import house, log_event, metric, now_ms, push, telegram
 
 ROUNDS = 3  # go through the call list up to this many times while the room stays in danger
 
@@ -55,10 +55,15 @@ def place_call(phone: str, message: str, who: dict) -> str:
                 InstanceId=instance, ContactFlowId=flow, SourcePhoneNumber=source,
                 DestinationPhoneNumber=phone, Attributes={"message": message, **who},
             )
+            metric("CallsPlaced", 1)
             return "Calling now"
         except ClientError as e:  # quota, unverified country, bad number
             print(json.dumps({"connect_error": str(e)}))
-    return "Sent on Telegram" if telegram(message, who["houseId"]) else "Could not reach"
+    if telegram(message, who["houseId"]):
+        metric("CallsPlaced", 1)
+        return "Sent on Telegram"
+    metric("CallsFailed", 1)
+    return "Could not reach"
 
 
 def acknowledge(house_id: str, room_id: str, person: str, detail: str) -> None:

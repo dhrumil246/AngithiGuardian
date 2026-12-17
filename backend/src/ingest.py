@@ -15,7 +15,7 @@ from decimal import Decimal
 import boto3
 
 from common import (ACT_PPM, house, log_event, minutes_to_danger, now_ms, readings, room_state,
-                    split_device_id, state_from_ppm, push, telegram)
+                    split_device_id, state_from_ppm, metric, push, telegram)
 
 sfn = boto3.client("stepfunctions")
 TREND_LEN = 30           # per-minute points kept on the room for the dashboard curve
@@ -58,6 +58,8 @@ def handler(event, _context):
     if not room:  # a device with no room in the house writes nothing
         return {"ignored": "unknown room"}
     readings.put_item(Item={"deviceId": device_id, "ts": ts, "ppm": _dec(ppm), "ttl": int(time.time()) + 7 * 86400})
+    if not status:  # warming and self-test readings would draw false dips on the CO graph
+        metric("CO", ppm, {"House": house_id, "Room": room_id})
     prev_state = room.get("state", "safe")
     state = room_state(ppm, status)
 
@@ -120,6 +122,7 @@ def handler(event, _context):
                 input=json.dumps({"houseId": house_id, "roomId": room_id, "index": 0, "round": 0, "startedAt": ts}),
             )
             updates["escalation"], updates["lastEscalationAt"] = run["executionArn"], ts
+            metric("CallChainsStarted", 1)
             log_event(house_id, room_id, "escalation", "Started calling family")
         except sfn.exceptions.ExecutionAlreadyExists:
             pass  # the racing reading already started it

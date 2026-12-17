@@ -74,6 +74,14 @@ def now_ms() -> int:
     return int(time.time() * 1000)
 
 
+def metric(name: str, value: float, dims: dict | None = None) -> None:
+    """A CloudWatch metric through the embedded metric format: one log line, no API call, nothing to fail."""
+    dims = dims or {}
+    print(json.dumps({"_aws": {"Timestamp": now_ms(), "CloudWatchMetrics": [{
+        "Namespace": "AngithiGuardian", "Dimensions": [list(dims)], "Metrics": [{"Name": name, "Unit": "None"}]}]},
+        name: value, **dims}))
+
+
 def log_event(house_id: str, room_id: str, kind: str, detail: str) -> None:
     events.put_item(Item={
         "houseId": house_id,

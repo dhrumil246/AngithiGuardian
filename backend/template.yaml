@@ -41,8 +41,14 @@ Parameters:
     Default: https://github.com/dhrumil246/AngithiGuardian
     Description: "Contact for push services, a mailto or https URL"
 
+  AlarmEmail:
+    Type: String
+    Default: ""
+    Description: Email for CloudWatch alarms (confirm the SNS email once); empty keeps alarms on the dashboard only
+
 Conditions:
   HasConnect: !Not [!Equals [!Ref ConnectInstanceId, ""]]
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
 
 Globals:
   Function:
@@ -349,16 +355,215 @@ Resources:
       Events:
         Offline:
           Type: ScheduleV2
-          Properties: { ScheduleExpression: rate(5 minutes), Input: '{"job": "offline"}' }
+          Properties: { ScheduleExpression: "rate(5 minutes)", Input: '{"job": "offline"}' }
         SelfTest:
           Type: ScheduleV2
-          Properties: { ScheduleExpression: cron(0 21 * * ? *), ScheduleExpressionTimezone: Asia/Kolkata, Input: '{"job": "selftest"}' }
+          Properties: { ScheduleExpression: "cron(0 21 * * ? *)", ScheduleExpressionTimezone: Asia/Kolkata, Input: '{"job": "selftest"}' }
         Morning:
           Type: ScheduleV2
-          Properties: { ScheduleExpression: cron(0 7 * * ? *), ScheduleExpressionTimezone: Asia/Kolkata, Input: '{"job": "morning"}' }
+          Properties: { ScheduleExpression: "cron(0 7 * * ? *)", ScheduleExpressionTimezone: Asia/Kolkata, Input: '{"job": "morning"}' }
         Weather:
           Type: ScheduleV2
-          Properties: { ScheduleExpression: cron(0 18 * * ? *), ScheduleExpressionTimezone: Asia/Kolkata, Input: '{"job": "weather"}' }
+          Properties: { ScheduleExpression: "cron(0 18 * * ? *)", ScheduleExpressionTimezone: Asia/Kolkata, Input: '{"job": "weather"}' }
+
+
+  # ---------- monitoring ----------
+  # Every alarm watches a step between a CO reading and a phone ringing. The devices keep protecting
+  # rooms on their own, so these say "the family may not be told", not "the room is unprotected".
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: Angithi Guardian alarms
+
+  AlarmEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlarmEmail
+    Properties:
+      TopicArn: !Ref AlarmTopic
+      Protocol: email
+      Endpoint: !Ref AlarmEmail
+
+  IngestErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-ingest-errors
+      AlarmDescription: "Readings are failing to be recorded, so alarms may not start calls"
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref IngestFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  EscalateErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-escalate-errors
+      AlarmDescription: "A call step failed (Step Functions retries it; repeated failures mean calls are not going out)"
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref EscalateFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  AnsweredErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-answered-errors
+      AlarmDescription: "Pressing 1 on a call is not being recorded, so calls may continue after someone answered"
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref AnsweredFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  ApiErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-api-errors
+      AlarmDescription: "The dashboard API is failing: families cannot see rooms or acknowledge alarms"
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref ApiFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  ScheduleErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-schedule-errors
+      AlarmDescription: "A scheduled job failed: offline checks, the 9 PM self-test, the morning report or the weather risk"
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref ScheduleFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  IngestThrottledAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-ingest-throttled
+      AlarmDescription: "Readings are being throttled before they are recorded"
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions: [{ Name: FunctionName, Value: !Ref IngestFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  CallChainFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-call-chain-failed
+      AlarmDescription: "A call chain gave up after retries. The family was warned on Telegram and push, but no phone call went out"
+      Namespace: AWS/States
+      MetricName: ExecutionsFailed
+      Dimensions: [{ Name: StateMachineArn, Value: !Ref EscalationStateMachine }]
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  CallsFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-calls-not-delivered
+      AlarmDescription: "A family member could be reached neither by phone call nor by Telegram"
+      Namespace: AngithiGuardian
+      MetricName: CallsFailed
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  TelemetryRuleFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-telemetry-rule-failed
+      AlarmDescription: "IoT Core could not hand device readings to the ingest Lambda"
+      Namespace: AWS/IoT
+      MetricName: Failure
+      Dimensions:
+        - { Name: RuleName, Value: !Ref IngestFunctionTelemetry }
+        - { Name: ActionType, Value: Lambda }
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  OpsDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub ${AWS::StackName}
+      DashboardBody: !Sub
+        - |
+          {"widgets": [
+            {"type": "text", "x": 0, "y": 0, "width": 24, "height": 2, "properties": {"markdown": "## Angithi Guardian\nCO in every room, and every step from a reading to a phone call. Thresholds: watch 35 ppm, act 70, call 150."}},
+            {"type": "metric", "x": 0, "y": 2, "width": 12, "height": 7, "properties": {"title": "CO by room (ppm, highest each minute)", "view": "timeSeries", "region": "${AWS::Region}", "period": 60,
+              "metrics": [[{"expression": "SEARCH('{AngithiGuardian,House,Room} MetricName=\"CO\"', 'Maximum', 60)", "id": "co", "label": ""}]],
+              "annotations": {"horizontal": [{"label": "Watch", "value": 35}, {"label": "Act", "value": 70}, {"label": "Call family", "value": 150}]}, "yAxis": {"left": {"min": 0}}}},
+            {"type": "metric", "x": 12, "y": 2, "width": 12, "height": 7, "properties": {"title": "Calls to family", "view": "timeSeries", "stat": "Sum", "region": "${AWS::Region}", "period": 300,
+              "metrics": [["AngithiGuardian", "CallChainsStarted", {"label": "Call chains started"}], ["AngithiGuardian", "CallsPlaced", {"label": "Calls placed"}], ["AngithiGuardian", "CallsFailed", {"label": "Not delivered"}],
+                          ["AWS/States", "ExecutionsFailed", "StateMachineArn", "${EscalationStateMachine}", {"label": "Chains that gave up"}]]}},
+            {"type": "metric", "x": 0, "y": 9, "width": 12, "height": 6, "properties": {"title": "Lambda errors", "view": "timeSeries", "stat": "Sum", "region": "${AWS::Region}", "period": 300,
+              "metrics": [["AWS/Lambda", "Errors", "FunctionName", "${IngestFunction}", {"label": "ingest"}], ["...", "${EscalateFunction}", {"label": "escalate"}], ["...", "${AnsweredFunction}", {"label": "press 1"}], ["...", "${ApiFunction}", {"label": "api"}], ["...", "${ScheduleFunction}", {"label": "schedules"}]]}},
+            {"type": "metric", "x": 12, "y": 9, "width": 12, "height": 6, "properties": {"title": "Device readings into IoT Core", "view": "timeSeries", "stat": "Sum", "region": "${AWS::Region}", "period": 300,
+              "metrics": [["AWS/IoT", "Success", "RuleName", "${Rule}", "ActionType", "Lambda", {"label": "delivered"}], ["AWS/IoT", "Failure", "RuleName", "${Rule}", "ActionType", "Lambda", {"label": "failed"}], ["AWS/Lambda", "Invocations", "FunctionName", "${IngestFunction}", {"label": "ingest runs"}]]}},
+            {"type": "alarm", "x": 0, "y": 15, "width": 24, "height": 3, "properties": {"title": "Alarms", "alarms": ["${A1}", "${A2}", "${A3}", "${A4}", "${A5}", "${A6}", "${A7}", "${A8}", "${A9}"]}}
+          ]}
+        - Rule: !Ref IngestFunctionTelemetry
+          A1: !GetAtt IngestErrorsAlarm.Arn
+          A2: !GetAtt EscalateErrorsAlarm.Arn
+          A3: !GetAtt AnsweredErrorsAlarm.Arn
+          A4: !GetAtt ApiErrorsAlarm.Arn
+          A5: !GetAtt ScheduleErrorsAlarm.Arn
+          A6: !GetAtt IngestThrottledAlarm.Arn
+          A7: !GetAtt CallChainFailedAlarm.Arn
+          A8: !GetAtt CallsFailedAlarm.Arn
+          A9: !GetAtt TelemetryRuleFailedAlarm.Arn
 
 Outputs:
   ApiUrl:
@@ -371,6 +576,11 @@ Outputs:
     Value: !Ref DevicePolicy
   HouseTableName:
     Value: !Ref HouseTable
+  DashboardUrl:
+    Description: CloudWatch dashboard for CO by room and the call path
+    Value: !Sub https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=${AWS::StackName}
+  AlarmTopicArn:
+    Value: !Ref AlarmTopic
   AnsweredFunctionName:
     Description: Pick this Lambda in the contact flow's "Invoke AWS Lambda function" block
     Value: !Ref AnsweredFunction

@@ -35,6 +35,10 @@ For phone alerts, make a key pair once with `npx web-push generate-vapid-keys` a
 
 Note the outputs: `ApiUrl`, `UserPoolId`, `UserPoolClientId`, `DevicePolicyName`, `HouseTableName`.
 
+## Monitoring
+
+The stack makes a CloudWatch dashboard (`DashboardUrl` in the outputs) showing CO by room, call chains, calls placed and not delivered, Lambda errors and device readings into IoT Core. It also sets alarms on every step from a reading to a phone call: each Lambda's errors, throttled readings, an IoT rule failure, a call chain that gave up, and a call nobody received. Deploy with `AlarmEmail` to get them by email (confirm the SNS email once). Lambdas and the state machine are traced in X-Ray.
+
 ## Seed the demo house
 
 ```bash
