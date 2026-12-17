@@ -15,7 +15,7 @@ from decimal import Decimal
 import boto3
 
 from common import (ACT_PPM, house, log_event, minutes_to_danger, now_ms, readings, room_state,
-                    split_device_id)
+                    split_device_id, state_from_ppm, telegram)
 
 sfn = boto3.client("stepfunctions")
 TREND_LEN = 30           # per-minute points kept on the room for the dashboard curve
@@ -34,8 +34,14 @@ def handler(event, _context):
     ppm = float(event["ppm"])
     ts = now_ms()
     status = event.get("status")
-    if status == "fault":  # no trustworthy reading: record the fault, keep the curve as it was
-        house.update_item(Key={"houseId": house_id, "sk": f"room#{room_id}"},
+    if status == "fault" and state_from_ppm(ppm) in ("safe", "watch"):  # no trustworthy reading
+        key = {"houseId": house_id, "sk": f"room#{room_id}"}
+        room = house.get_item(Key=key).get("Item") or {}
+        if room.get("state") != "fault":  # a faulty device is not protecting the room: tell the family once
+            log_event(house_id, room_id, "state", f"{room.get('state', 'safe')} to fault: CO sensor not responding")
+            telegram(f"{room.get('name', room_id)}: the CO sensor stopped responding. "
+                     "The device is not protecting the room right now. Check its wiring.")
+        house.update_item(Key=key,
                           UpdateExpression="SET #s = :s, note = :n, lastSeen = :t, health = :h",
                           ExpressionAttributeNames={"#s": "state"},
                           ExpressionAttributeValues={":s": "fault", ":n": STATUS_NOTE["fault"], ":t": ts,
@@ -66,7 +72,8 @@ def handler(event, _context):
     act_since = int(room.get("actSince", 0))
     if state in ("act", "danger") and not act_since:
         act_since = ts
-    if state == "safe":
+    calm = state_from_ppm(ppm) == "safe"  # warming and test with a low reading also end an alarm
+    if calm:
         act_since, ack_at = 0, 0
 
     updates = {
@@ -86,7 +93,7 @@ def handler(event, _context):
         updates["lastSelfTest"] = f"{when} {'✓' if all_ok else '✗'}"
         log_event(house_id, room_id, "selftest", "Self-test passed" if all_ok else "Self-test found a problem")
     updates["note"] = STATUS_NOTE.get(state, "")
-    if state == "safe":
+    if calm:
         updates["escalation"] = ""
         updates["alerted"] = []
 

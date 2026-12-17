@@ -19,6 +19,7 @@ def test_device_status_overrides_only_quiet_readings():
     assert room_state(40, "test") == "test"
     assert room_state(90, "test") == "act"         # a real alarm beats the self-test
     assert room_state(0, "fault") == "fault"
+    assert room_state(160, "fault") == "danger"    # nothing hides an alarm
     assert room_state(10, None) == "safe"
     assert room_state(10, "bogus") == "safe"
 
