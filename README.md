@@ -5,7 +5,7 @@ A low-cost ESP32 device that protects families sleeping beside a coal angithi fr
 ## Repository
 
 - `web/` — family dashboard (React + Vite + TypeScript). Runs on sample data until the backend is connected.
-- `backend/` — AWS SAM stack (coming next)
+- `backend/` — AWS SAM stack: IoT ingest, CO logic, Cognito-protected API, Step Functions call escalation, schedules. See `backend/README.md`.
 - `firmware/` — ESP32 firmware (coming next)
 
 ## Run the dashboard

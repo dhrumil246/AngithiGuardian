@@ -1,0 +1,287 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Angithi Guardian backend. Room devices report CO over IoT Core; Lambda decides, records and escalates; the dashboard reads it through an authenticated HTTP API.
+
+Parameters:
+  AllowedOrigin:
+    Type: String
+    Default: http://localhost:5173
+    Description: Dashboard origin allowed by CORS (set to the Amplify URL after hosting)
+  TelegramToken:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: Telegram bot token for fallback alerts and the morning report (optional)
+  TelegramChatId:
+    Type: String
+    Default: ""
+  ConnectInstanceId:
+    Type: String
+    Default: ""
+    Description: Amazon Connect instance id (optional; without it calls fall back to Telegram)
+  ConnectFlowId:
+    Type: String
+    Default: ""
+    Description: Contact flow that speaks $.Attributes.message in Polly Kajal (Hindi)
+  ConnectSourcePhone:
+    Type: String
+    Default: ""
+    Description: Claimed Connect number in E.164, e.g. +12065550100
+
+Conditions:
+  HasConnect: !Not [!Equals [!Ref ConnectInstanceId, ""]]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [arm64]
+    Timeout: 15
+    MemorySize: 256
+    CodeUri: src/
+    Environment:
+      Variables:
+        READINGS_TABLE: !Ref ReadingsTable
+        EVENTS_TABLE: !Ref EventsTable
+        HOUSE_TABLE: !Ref HouseTable
+        TELEGRAM_TOKEN: !Ref TelegramToken
+        TELEGRAM_CHAT_ID: !Ref TelegramChatId
+
+Resources:
+  # ---------- data ----------
+  ReadingsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: deviceId, AttributeType: S }
+        - { AttributeName: ts, AttributeType: N }
+      KeySchema:
+        - { AttributeName: deviceId, KeyType: HASH }
+        - { AttributeName: ts, KeyType: RANGE }
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+
+  EventsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: houseId, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: houseId, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+
+  HouseTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: houseId, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: houseId, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+
+  # ---------- login ----------
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      Schema:
+        - { Name: name, AttributeDataType: String, Mutable: true, Required: true }
+        - { Name: house, AttributeDataType: String, Mutable: true }
+        - { Name: role, AttributeDataType: String, Mutable: true }
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      ExplicitAuthFlows: [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      ReadAttributes: [email, name, custom:house, custom:role]
+      WriteAttributes: [email, name]
+
+  # ---------- dashboard API ----------
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: [!Ref AllowedOrigin]
+        AllowHeaders: [authorization, content-type]
+        AllowMethods: [GET, POST]
+      Auth:
+        DefaultAuthorizer: Cognito
+        Authorizers:
+          Cognito:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}
+              audience: [!Ref UserPoolClient]
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: api.handler
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref HouseTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref EventsTable }
+        - Statement:
+            - Effect: Allow
+              Action: iot:DescribeEndpoint
+              Resource: "*"
+            - Effect: Allow
+              Action: iot:UpdateThingShadow
+              Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:thing/*
+      Events:
+        House: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: GET, Path: /house } }
+        Vent: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/rooms/{roomId}/vent" } }
+        Ack: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/rooms/{roomId}/ack" } }
+        SelfTest: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/rooms/{roomId}/selftest" } }
+        Presence: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: /me/presence } }
+
+  # ---------- devices ----------
+  DevicePolicy:
+    Type: AWS::IoT::Policy
+    Properties:
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: iot:Connect
+            Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:client/${!iot:Connection.Thing.ThingName}
+          - Effect: Allow
+            Action: iot:Publish
+            Resource:
+              - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/ag/${!iot:Connection.Thing.ThingName}/telemetry
+              - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/$aws/things/${!iot:Connection.Thing.ThingName}/shadow/*
+          - Effect: Allow
+            Action: iot:Subscribe
+            Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/$aws/things/${!iot:Connection.Thing.ThingName}/shadow/*
+          - Effect: Allow
+            Action: iot:Receive
+            Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/$aws/things/${!iot:Connection.Thing.ThingName}/shadow/*
+
+  IngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: ingest.handler
+      Environment:
+        Variables:
+          ESCALATION_ARN: !Ref EscalationStateMachine
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref ReadingsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref HouseTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref EventsTable }
+        - StepFunctionsExecutionPolicy: { StateMachineName: !GetAtt EscalationStateMachine.Name }
+      Events:
+        Telemetry:
+          Type: IoTRule
+          Properties:
+            AwsIotSqlVersion: "2016-03-23"
+            Sql: "SELECT *, topic(2) AS deviceId FROM 'ag/+/telemetry'"
+
+  # ---------- escalation ----------
+  EscalateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: escalate.handler
+      Environment:
+        Variables:
+          CONNECT_INSTANCE_ID: !Ref ConnectInstanceId
+          CONNECT_FLOW_ID: !Ref ConnectFlowId
+          CONNECT_SOURCE_PHONE: !Ref ConnectSourcePhone
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref HouseTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref EventsTable }
+        - Statement:
+            - Effect: Allow
+              Action: iot:DescribeEndpoint
+              Resource: "*"
+            - Effect: Allow
+              Action: iot:UpdateThingShadow
+              Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:thing/*
+            - !If
+              - HasConnect
+              - Effect: Allow
+                Action: connect:StartOutboundVoiceContact
+                Resource: !Sub arn:aws:connect:${AWS::Region}:${AWS::AccountId}:instance/${ConnectInstanceId}/contact/*
+              - !Ref AWS::NoValue
+
+  EscalationStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Type: STANDARD
+      Policies:
+        - LambdaInvokePolicy: { FunctionName: !Ref EscalateFunction }
+      DefinitionSubstitutions:
+        EscalateArn: !GetAtt EscalateFunction.Arn
+      Definition:
+        Comment: Call people one by one until someone acknowledges or the room is safe again
+        StartAt: CallNext
+        States:
+          CallNext:
+            Type: Task
+            Resource: ${EscalateArn}
+            Parameters: { "action": "call", "houseId.$": "$.houseId", "roomId.$": "$.roomId", "index.$": "$.index", "startedAt.$": "$.startedAt" }
+            Next: Exhausted
+          Exhausted:
+            Type: Choice
+            Choices: [{ Variable: $.done, BooleanEquals: true, Next: Done }]
+            Default: WaitForAnswer
+          WaitForAnswer:
+            Type: Wait
+            Seconds: 120
+            Next: CheckAck
+          CheckAck:
+            Type: Task
+            Resource: ${EscalateArn}
+            Parameters: { "action": "check", "houseId.$": "$.houseId", "roomId.$": "$.roomId", "index.$": "$.index", "startedAt.$": "$.startedAt" }
+            Next: Acknowledged
+          Acknowledged:
+            Type: Choice
+            Choices: [{ Variable: $.done, BooleanEquals: true, Next: Done }]
+            Default: CallNext
+          Done:
+            Type: Succeed
+
+  # ---------- schedules ----------
+  ScheduleFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: schedule.handler
+      Timeout: 60
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref HouseTable }
+        - DynamoDBReadPolicy: { TableName: !Ref ReadingsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref EventsTable }
+        - Statement:
+            - Effect: Allow
+              Action: iot:DescribeEndpoint
+              Resource: "*"
+            - Effect: Allow
+              Action: iot:UpdateThingShadow
+              Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:thing/*
+      Events:
+        Offline:
+          Type: ScheduleV2
+          Properties: { ScheduleExpression: rate(5 minutes), Input: '{"job": "offline"}' }
+        SelfTest:
+          Type: ScheduleV2
+          Properties: { ScheduleExpression: cron(0 21 * * ? *), ScheduleExpressionTimezone: Asia/Kolkata, Input: '{"job": "selftest"}' }
+        Morning:
+          Type: ScheduleV2
+          Properties: { ScheduleExpression: cron(0 7 * * ? *), ScheduleExpressionTimezone: Asia/Kolkata, Input: '{"job": "morning"}' }
+
+Outputs:
+  ApiUrl:
+    Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com
+  UserPoolId:
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Value: !Ref UserPoolClient
+  DevicePolicyName:
+    Value: !Ref DevicePolicy
+  HouseTableName:
+    Value: !Ref HouseTable
