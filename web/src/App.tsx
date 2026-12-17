@@ -7,11 +7,13 @@ import { States } from './screens/States'
 import { roomTitle } from './levels'
 import { SignIn } from './screens/SignIn'
 import { config } from './config'
-import { currentMember, signOut } from './auth'
+import { signOut } from './auth'
+import { Alerts } from './screens/Alerts'
+import { Setup } from './screens/Setup'
 
 export const APP_NAME = 'Angithi Guardian'
 
-/** Tiny hash router: #/, #/room/:id, #/room/:id/health, #/alert/:id, #/states */
+/** Tiny hash router: #/, #/room/:id, #/room/:id/health, #/alert/:id, #/alerts, #/setup, #/states */
 function useRoute() {
   const [hash, setHash] = useState(() => location.hash || '#/')
   useEffect(() => {
@@ -26,14 +28,9 @@ function useRoute() {
 }
 
 export default function App() {
-  const { load, reload, fetchHouse, runDemo, demoRunning, acknowledge, openVent, selfTest, setPresence, actionError } = useHouse()
+  const { load, reload, fetchHouse, runDemo, demoRunning, acknowledge, openVent, selfTest, runFan, heaterOn, setPresence, actionError } =
+    useHouse()
   const [page, id, sub] = useRoute()
-
-  // Who is signed in: the admin-set member name from the token; "Rahul" in sample mode.
-  const [me, setMe] = useState<string | null>(config.live ? null : 'Rahul')
-  useEffect(() => {
-    if (config.live && load.status === 'ready') currentMember().then(setMe)
-  }, [load.status])
 
   // A room entering danger takes over the screen once per episode.
   const lastDanger = useRef<string | null>(null)
@@ -75,10 +72,20 @@ export default function App() {
   } else {
     const room = load.house.rooms.find(r => r.id === id)
     if (page === 'room' && room && sub === 'health') body = <Health room={room} onSelfTest={() => selfTest(room.id)} />
-    else if (page === 'room' && room) body = <RoomDetail room={room} onOpenVent={() => openVent(room.id)} />
+    else if (page === 'room' && room)
+      body = (
+        <RoomDetail
+          room={room}
+          onOpenVent={() => openVent(room.id)}
+          onFan={() => runFan(room.id)}
+          onHeater={load.house.admin ? () => heaterOn(room.id) : undefined}
+        />
+      )
     else if (page === 'alert' && room) body = <Emergency room={room} onGoing={() => acknowledge(room.id)} />
     else if (page === 'states') body = <States />
-    else body = <Overview house={load.house} me={me} onPresence={setPresence} />
+    else if (page === 'alerts') body = <Alerts house={load.house} />
+    else if (page === 'setup') body = <Setup admin={Boolean(load.house.admin)} onAdded={fetchHouse} />
+    else body = <Overview house={load.house} me={load.house.me ?? null} onPresence={setPresence} />
   }
 
   return (
@@ -86,6 +93,7 @@ export default function App() {
       <header className="bar">
         <a className="wordmark" href="#/">{APP_NAME}</a>
         <nav aria-label="Main">
+          <a href="#/alerts">Alerts</a>
           <a href="#/states">Room states</a>
           {config.live ? (
             load.status !== 'signedOut' && (

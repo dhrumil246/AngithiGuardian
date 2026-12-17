@@ -28,6 +28,19 @@ Parameters:
     Default: ""
     Description: Claimed Connect number in E.164, e.g. +12065550100
 
+  VapidPublicKey:
+    Type: String
+    Default: ""
+    Description: Web Push public key (npx web-push generate-vapid-keys); empty turns phone alerts off
+  VapidPrivateKey:
+    Type: String
+    Default: ""
+    NoEcho: true
+  VapidSubject:
+    Type: String
+    Default: https://github.com/dhrumil246/AngithiGuardian
+    Description: "Contact for push services, a mailto or https URL"
+
 Conditions:
   HasConnect: !Not [!Equals [!Ref ConnectInstanceId, ""]]
 
@@ -45,6 +58,8 @@ Globals:
         HOUSE_TABLE: !Ref HouseTable
         TELEGRAM_TOKEN: !Ref TelegramToken
         TELEGRAM_CHAT_ID: !Ref TelegramChatId
+        VAPID_PRIVATE_KEY: !Ref VapidPrivateKey
+        VAPID_SUBJECT: !Ref VapidSubject
 
 Resources:
   # ---------- data ----------
@@ -126,6 +141,11 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: api.handler
+      Timeout: 20
+      Environment:
+        Variables:
+          VAPID_PUBLIC_KEY: !Ref VapidPublicKey
+          DEVICE_POLICY: !Ref DevicePolicy
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref HouseTable }
         - DynamoDBCrudPolicy: { TableName: !Ref EventsTable }
@@ -136,7 +156,22 @@ Resources:
             - Effect: Allow
               Action: iot:UpdateThingShadow
               Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:thing/*
+            # "Add a room": register the device and give it a certificate scoped by DevicePolicy
+            - Effect: Allow
+              Action: [iot:CreateThing, iot:AttachThingPrincipal]
+              Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:thing/*
+            - Effect: Allow
+              Action: iot:CreateKeysAndCertificate
+              Resource: "*"
+            - Effect: Allow
+              Action: iot:AttachPolicy
+              Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:cert/*
       Events:
+        Events: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: GET, Path: /events } }
+        Push: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: /me/push } }
+        Fan: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/rooms/{roomId}/fan" } }
+        Heater: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/rooms/{roomId}/heater" } }
+        AddRoom: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: /rooms } }
         House: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: GET, Path: /house } }
         Vent: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/rooms/{roomId}/vent" } }
         Ack: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/rooms/{roomId}/ack" } }
@@ -211,6 +246,33 @@ Resources:
                 Resource: !Sub arn:aws:connect:${AWS::Region}:${AWS::AccountId}:instance/${ConnectInstanceId}/contact/*
               - !Ref AWS::NoValue
 
+  # The contact flow invokes this when the person presses 1
+  AnsweredFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: escalate.answered
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref HouseTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref EventsTable }
+
+  AnsweredConnectPermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasConnect
+    Properties:
+      FunctionName: !Ref AnsweredFunction
+      Action: lambda:InvokeFunction
+      Principal: connect.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub arn:aws:connect:${AWS::Region}:${AWS::AccountId}:instance/${ConnectInstanceId}
+
+  AnsweredConnectIntegration:
+    Type: AWS::Connect::IntegrationAssociation
+    Condition: HasConnect
+    Properties:
+      InstanceId: !Sub arn:aws:connect:${AWS::Region}:${AWS::AccountId}:instance/${ConnectInstanceId}
+      IntegrationType: LAMBDA_FUNCTION
+      IntegrationArn: !GetAtt AnsweredFunction.Arn
+
   EscalationStateMachine:
     Type: AWS::Serverless::StateMachine
     Properties:
@@ -275,6 +337,9 @@ Resources:
         Morning:
           Type: ScheduleV2
           Properties: { ScheduleExpression: cron(0 7 * * ? *), ScheduleExpressionTimezone: Asia/Kolkata, Input: '{"job": "morning"}' }
+        Weather:
+          Type: ScheduleV2
+          Properties: { ScheduleExpression: cron(0 18 * * ? *), ScheduleExpressionTimezone: Asia/Kolkata, Input: '{"job": "weather"}' }
 
 Outputs:
   ApiUrl:
@@ -287,3 +352,6 @@ Outputs:
     Value: !Ref DevicePolicy
   HouseTableName:
     Value: !Ref HouseTable
+  AnsweredFunctionName:
+    Description: Pick this Lambda in the contact flow's "Invoke AWS Lambda function" block
+    Value: !Ref AnsweredFunction

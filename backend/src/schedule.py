@@ -2,25 +2,31 @@
   offline   every 5 min  flag rooms whose device went silent; a silent alarm is never shown as safe
   selftest  9:00 PM      ask every device to run its self-test
   morning   7:00 AM      one-line report per house of last night's peak CO
+  weather   6:00 PM      tonight's risk from the forecast (Open-Meteo): cold, still nights are the dangerous ones
 """
 import json
 import time
+import urllib.request
 
 from boto3.dynamodb.conditions import Key
 
-from common import OFFLINE_AFTER_S, house, log_event, now_ms, readings, telegram
+from common import OFFLINE_AFTER_S, house, log_event, night_risk, now_ms, push, readings, telegram
 from escalate import iot_data, room_title
 
 
-def all_rooms():
+def all_items():
     # ponytail: full scan, fine for a few houses; add a GSI on sk if this grows past a few hundred rooms
     items, kwargs = [], {}
     while True:
         page = house.scan(**kwargs)
         items += page["Items"]
         if "LastEvaluatedKey" not in page:
-            return [i for i in items if i["sk"].startswith("room#")]
+            return items
         kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+
+
+def all_rooms():
+    return [i for i in all_items() if i["sk"].startswith("room#")]
 
 
 def offline(_event):
@@ -55,6 +61,30 @@ def morning(_event):
         telegram("सुप्रभात। रात की रिपोर्ट / Last night:\n" + "\n".join(lines))
 
 
+def weather(_event):
+    for meta in (i for i in all_items() if i["sk"] == "meta" and "lat" in i and "lon" in i):
+        url = (f"https://api.open-meteo.com/v1/forecast?latitude={float(meta['lat'])}&longitude={float(meta['lon'])}"
+               "&hourly=temperature_2m,wind_speed_10m&forecast_days=2&timezone=Asia%2FKolkata")
+        try:
+            with urllib.request.urlopen(url, timeout=10) as r:
+                hourly = json.load(r)["hourly"]
+        except (OSError, ValueError, KeyError) as e:
+            print(json.dumps({"weather_error": str(e), "house": meta["houseId"]}))
+            continue
+        night = slice(22, 31)  # hours from 10 PM today to 6 AM tomorrow (the series starts at midnight today)
+        temps, winds = hourly["temperature_2m"][night], hourly["wind_speed_10m"][night]
+        risk, low = night_risk(temps, winds), round(min(temps))
+        house.update_item(Key={"houseId": meta["houseId"], "sk": "meta"},
+                          UpdateExpression="SET tonightRisk = :r, outsideC = :c",
+                          ExpressionAttributeValues={":r": risk, ":c": low})
+        if risk == "high":
+            text = (f"Tonight goes down to {low}°C with little wind. Keep the angithi out of the bedroom, "
+                    "or leave a window open a little. / आज रात बहुत ठंड है: अंगीठी कमरे से बाहर रखें या खिड़की थोड़ी खुली रखें।")
+            push(meta["houseId"], "Cold, still night ahead", text, "/")
+            telegram(text)
+
+
 def handler(event, _context):
-    return {"offline": offline, "selftest": selftest, "morning": morning}[event["job"]](event)
+    jobs = {"offline": offline, "selftest": selftest, "morning": morning, "weather": weather}
+    return jobs[event["job"]](event)
 

@@ -10,7 +10,7 @@ import boto3
 from botocore.exceptions import ClientError
 from boto3.dynamodb.conditions import Key
 
-from common import house, log_event, telegram
+from common import house, log_event, now_ms, telegram
 
 connect = boto3.client("connect")
 iot = boto3.client("iot")
@@ -45,13 +45,13 @@ def contacts(meta, members):
     return people
 
 
-def place_call(phone: str, message: str) -> str:
+def place_call(phone: str, message: str, who: dict) -> str:
     instance, flow, source = (os.environ.get(k) for k in ("CONNECT_INSTANCE_ID", "CONNECT_FLOW_ID", "CONNECT_SOURCE_PHONE"))
     if instance and flow and source and phone:
         try:
             connect.start_outbound_voice_contact(
                 InstanceId=instance, ContactFlowId=flow, SourcePhoneNumber=source,
-                DestinationPhoneNumber=phone, Attributes={"message": message},
+                DestinationPhoneNumber=phone, Attributes={"message": message, **who},
             )
             return "Calling now"
         except ClientError as e:  # quota, unverified country, bad number
@@ -88,9 +88,9 @@ def call(event):
 
     person = people[index]
     ppm = int(float(room.get("ppm", 0)))
-    message = (f"{where} में CO {ppm} ppm है। खिड़की खोल दी गई है। तुरंत फ़ोन करें। "
-               f"CO in {where} is {ppm} ppm. The window is open. Please call now.")
-    result = place_call(person["phone"], message)
+    message = (f"{where} में CO {ppm} ppm है। खिड़की खोल दी गई है। तुरंत फ़ोन करें। अगर आप जा रहे हैं तो 1 दबाइए। "
+               f"CO in {where} is {ppm} ppm. The window is open. Please call now. Press 1 if you are going.")
+    result = place_call(person["phone"], message, {"houseId": house_id, "roomId": room_id, "person": person["name"]})
     alerted = [s for s in alerted if s.get("status") != "next"]
     for step in alerted:
         if step.get("status") == "now":
@@ -107,6 +107,18 @@ def check(event):
     room = house.get_item(Key={"houseId": event["houseId"], "sk": f"room#{event['roomId']}"}).get("Item", {})
     acknowledged = int(room.get("ackAt", 0)) >= int(event.get("startedAt", 0)) > 0
     return {**event, "done": acknowledged or room.get("state") == "safe"}
+
+
+def answered(event, _context):
+    """Amazon Connect contact flow: the person pressed 1. Stops further calls, like "I'm going" in the app."""
+    a = event["Details"]["ContactData"]["Attributes"]
+    house_id, room_id, person = a["houseId"], a["roomId"], a.get("person", "Someone")
+    house.update_item(Key={"houseId": house_id, "sk": f"room#{room_id}"},
+                      UpdateExpression="SET ackAt = :t, ackBy = :m",
+                      ConditionExpression="attribute_exists(sk)",
+                      ExpressionAttributeValues={":t": now_ms(), ":m": person})
+    log_event(house_id, room_id, "ack", f"{person} pressed 1 on the call and is going")
+    return {"ok": "true"}  # Connect wants a flat map of strings
 
 
 def handler(event, _context):

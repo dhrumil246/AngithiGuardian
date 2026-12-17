@@ -10,7 +10,7 @@ table_name, house_id, rahul_phone, neighbour_phone = sys.argv[1:5]
 table = boto3.resource("dynamodb").Table(table_name)
 
 items = [
-    {"sk": "meta", "name": "Sharma house", "tonightRisk": "high", "outsideC": 4,
+    {"sk": "meta", "name": "Sharma house", "tonightRisk": "high", "outsideC": 4, "lat": "28.61", "lon": "77.21",
      "neighbourName": "Sharma ji", "neighbourPhone": neighbour_phone},
     {"sk": "room#papa", "name": "Papa and Mummy", "sleepers": ["Papa", "Mummy"], "state": "warming"},
     {"sk": "room#dadi", "name": "Dadi’s room", "sleepers": ["Dadi"], "state": "warming"},

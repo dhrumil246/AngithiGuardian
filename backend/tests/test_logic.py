@@ -5,7 +5,7 @@ import sys
 os.environ.setdefault("AWS_DEFAULT_REGION", "ap-south-1")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from common import minutes_to_danger, room_state, split_device_id, state_from_ppm  # noqa: E402
+from common import minutes_to_danger, night_risk, push_endpoint_ok, room_state, split_device_id, state_from_ppm  # noqa: E402
 from escalate import contacts, room_title  # noqa: E402
 
 
@@ -62,3 +62,39 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
     print("all checks passed")
+
+
+def test_push_only_to_real_push_services():
+    assert push_endpoint_ok("https://fcm.googleapis.com/fcm/send/abc")
+    assert push_endpoint_ok("https://web.push.apple.com/QK1")
+    assert push_endpoint_ok("https://updates.push.services.mozilla.com/wpush/v2/x")
+    assert not push_endpoint_ok("http://fcm.googleapis.com/fcm/send/abc")       # not https
+    assert not push_endpoint_ok("https://evil.example/fcm.googleapis.com")      # host is what counts
+    assert not push_endpoint_ok("https://push.apple.com.evil.example/x")
+    assert not push_endpoint_ok("https://169.254.169.254/latest/meta-data")
+
+
+def test_night_risk():
+    assert night_risk([6, 5, 4], [3, 4, 5]) == "high"      # cold and still
+    assert night_risk([6, 5, 4], [20, 25, 30]) == "medium"  # cold but windy
+    assert night_risk([15, 14, 16], [2, 2, 2]) == "low"
+
+
+def _event(route, body=None, role="member", room=""):
+    return {"routeKey": route, "body": body, "pathParameters": {"roomId": room} if room else None,
+            "requestContext": {"authorizer": {"jwt": {"claims": {
+                "custom:house": "sharma", "custom:member": "Rahul", "custom:role": role}}}}}
+
+
+def test_api_guards(monkeypatch):
+    import api
+
+    class FakeTable:
+        def get_item(self, Key):
+            return {"Item": {}}
+    monkeypatch.setattr(api, "house", FakeTable())
+    assert api.handler(_event("POST /rooms", '{"name": "Dadi"}'), None)["statusCode"] == 403          # admins only
+    assert api.handler(_event("POST /rooms/{roomId}/heater", None, room="papa"), None)["statusCode"] == 403
+    assert api.handler(_event("POST /me/push", "not json"), None)["statusCode"] == 400
+    assert api.handler(_event("POST /me/push", '{"subscription": {"endpoint": "https://evil.example/x", '
+                                               '"keys": {"p256dh": "a", "auth": "b"}}}'), None)["statusCode"] == 400

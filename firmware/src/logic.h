@@ -35,7 +35,7 @@ inline bool reached(uint32_t now, uint32_t since, uint32_t hold) { return now - 
 struct Room {
   Level level = SAFE;      // rises at once, steps down only after FALL_HOLD_MS
   bool ventOpen = false;   // opened by CO, closed after CLEAR_HOLD_MS of clear air
-  bool heaterCut = false;  // ponytail: heater comes back with the vent; an admin-only reset needs a backend route first
+  bool heaterCut = false;  // stays cut after an alarm until the family admin restores it from the app (or a reboot)
   bool awake = false;      // "I'm awake" pressed during this alarm
   bool lowering = false, clearing = false;
   uint32_t lowerSince = 0, clearSince = 0, snoozeUntil = 0;
@@ -56,12 +56,19 @@ struct Room {
     if (level >= ACT) ventOpen = heaterCut = true;
     if (ppm < CLEAR_PPM) {
       if (!clearing) clearing = true, clearSince = now;
-      else if (reached(now, clearSince, CLEAR_HOLD_MS)) ventOpen = heaterCut = false;
+      else if (reached(now, clearSince, CLEAR_HOLD_MS)) ventOpen = false;
     } else {
       clearing = false;
     }
     if (level == SAFE) awake = false;
     return rose;
+  }
+
+  // The admin's "heater back on": refused while CO is still at Act or above.
+  bool restoreHeater() {
+    if (level >= ACT) return false;
+    heaterCut = false;
+    return true;
   }
 
   void pressAwake(uint32_t now) {

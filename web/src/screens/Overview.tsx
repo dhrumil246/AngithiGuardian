@@ -35,6 +35,7 @@ export function Overview({ house, me, onPresence }: { house: House; me: string |
         <p className="muted">
           Tonight is a {house.tonightRisk} risk night, {house.outsideC}°C outside
         </p>
+        <a className="more" href="#/alerts">Alerts and calls</a>
       </div>
 
       {house.rooms.length === 0 ? (
@@ -59,6 +60,7 @@ export function Overview({ house, me, onPresence }: { house: House; me: string |
             </li>
           ))}
         </ul>
+        {house.admin && house.rooms.length > 0 && <a className="btn btn--ghost presence" href="#/setup">Add a room</a>}
         {mine && (
           <button className="btn btn--ghost presence" type="button" onClick={() => onPresence(mine.name, !mine.home)}>
             {mine.home ? 'I’m leaving home' : 'I’m home now'}

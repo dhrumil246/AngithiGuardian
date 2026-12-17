@@ -38,17 +38,6 @@ export async function idToken(): Promise<string | null> {
   }
 }
 
-/** The signed-in member's name in the house, from the admin-set custom:member attribute. */
-export async function currentMember(): Promise<string | null> {
-  if (!auth) return null
-  try {
-    const { tokens } = await auth.fetchAuthSession()
-    return (tokens?.idToken?.payload['custom:member'] as string | undefined) ?? null
-  } catch {
-    return null
-  }
-}
-
 export async function signOut() {
   await auth?.signOut()
 }

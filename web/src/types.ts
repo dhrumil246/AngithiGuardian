@@ -46,8 +46,21 @@ export interface Member {
 
 export interface House {
   name: string
-  tonightRisk: 'low' | 'high'
+  tonightRisk: 'low' | 'medium' | 'high'
   outsideC: number
   rooms: Room[]
   members: Member[]
+  /** the signed-in member, from the admin-set Cognito attribute */
+  me?: string
+  admin?: boolean
+  /** Web Push public key; empty when phone alerts are not set up */
+  pushKey?: string
+}
+
+/** One line in the alerts inbox (backend events table) */
+export interface HouseEvent {
+  at: number
+  roomId: string
+  kind: string
+  detail: string
 }

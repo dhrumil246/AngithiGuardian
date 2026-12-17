@@ -35,6 +35,6 @@
 #define WARMUP_MS (3UL * 60 * 1000)        // ZE07 settles after power on; readings are ignored until then
 #define CO_SILENT_MS 10000                 // no valid frame this long = sensor fault
 #define TELEMETRY_MS 5000
-#define MANUAL_VENT_MS (10UL * 60 * 1000)  // vent opened from the app stays open this long
+#define MANUAL_VENT_MS (10UL * 60 * 1000)  // vent or fan turned on from the app stays on this long
 #define VENT_TRAVEL_MS 1500
 #define BUTTON_WAIT_MS 60000               // self-test waits this long for the button press

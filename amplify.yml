@@ -1,0 +1,20 @@
+# AWS Amplify Hosting: builds the dashboard in web/. Set VITE_API_URL, VITE_USER_POOL_ID and
+# VITE_USER_POOL_CLIENT_ID as environment variables in the Amplify console (values from the SAM stack outputs).
+version: 1
+applications:
+  - appRoot: web
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            - npm ci
+        build:
+          commands:
+            - npm run build
+      artifacts:
+        baseDirectory: dist
+        files:
+          - "**/*"
+      cache:
+        paths:
+          - node_modules/**/*

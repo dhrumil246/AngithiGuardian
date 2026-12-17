@@ -28,8 +28,10 @@ Needs the SAM CLI (`brew install aws-sam-cli`) and working AWS credentials (`aws
 ```bash
 cd backend
 sam build
-sam deploy --guided   # stack name: angithi-guardian; leave Connect and Telegram empty at first
+sam deploy --guided   # stack name: angithi-guardian; leave Connect, Telegram and Vapid empty at first
 ```
+
+For phone alerts, make a key pair once with `npx web-push generate-vapid-keys` and redeploy with `VapidPublicKey` and `VapidPrivateKey`. Each family member then taps "Turn on alerts on this phone" on the Alerts screen. On iPhone the app must be added to the Home Screen first.
 
 Note the outputs: `ApiUrl`, `UserPoolId`, `UserPoolClientId`, `DevicePolicyName`, `HouseTableName`.
 
@@ -46,11 +48,13 @@ aws cognito-idp admin-create-user --user-pool-id <UserPoolId> --username you@exa
   --user-attributes Name=name,Value=Rahul Name=custom:house,Value=sharma Name=custom:member,Value=Rahul Name=custom:role,Value=admin
 ```
 
-`custom:member` must match the member's name in the house (`Rahul`). Only an admin can set it, so nobody can act as another family member.
+`custom:member` must match the member's name in the house (`Rahul`). Only an admin can set it, so nobody can act as another family member. `custom:role=admin` lets that person add rooms and turn a heater back on after an alarm.
 
 ## Register a room device
 
-Thing name is `<houseId>-<roomId>`, e.g. `sharma-papa`.
+The easy way: the family admin opens **Add a room** in the dashboard. It registers the device and downloads its `secrets.h`, ready for `firmware/include/`.
+
+By hand: thing name is `<houseId>-<roomId>`, e.g. `sharma-papa` (no dashes inside either id).
 
 ```bash
 aws iot create-thing --thing-name sharma-papa
@@ -79,8 +83,11 @@ Test without hardware, from the IoT console's MQTT test client: publish the JSON
 ## Phone calls (Amazon Connect)
 
 1. Create a Connect instance in the same region and claim a phone number. Check outbound calls to India work; new instances may need a support case.
-2. Create a contact flow: **Set voice** (Kajal, Hindi, neural) → **Play prompt** with text-to-speech from the contact attribute `message` → **Get customer input** (press 1) → **Disconnect**.
-3. Redeploy with `ConnectInstanceId`, `ConnectFlowId` (from the flow's ARN) and `ConnectSourcePhone`.
+2. Redeploy with `ConnectInstanceId` first, so the stack links the `AnsweredFunctionName` Lambda to the instance.
+3. Create a contact flow: **Set voice** (Kajal, Hindi, neural) → **Get customer input** with text-to-speech from the contact attribute `message`, waiting for 1 → on 1: **Invoke AWS Lambda function** (`AnsweredFunctionName` from the outputs) → **Play prompt** "धन्यवाद, कॉल रोक दी गई हैं" → **Disconnect**. On timeout: **Disconnect**.
+4. Redeploy with `ConnectFlowId` (from the flow's ARN) and `ConnectSourcePhone`.
+
+Pressing 1 counts like "I'm going to the room" in the app: the calls stop and the alerts inbox shows who answered.
 
 Until then, and whenever a call fails, alerts go to Telegram: create a bot with @BotFather, send it a message, read your chat id from `https://api.telegram.org/bot<token>/getUpdates`, and redeploy with `TelegramToken` and `TelegramChatId`.
 
@@ -90,4 +97,6 @@ Until then, and whenever a call fails, alerts go to Telegram: create a bot with 
 python -m pytest tests
 ```
 
-Not built yet: Web Push alerts, the evening weather-risk job, and the admin-only "heater back on" route.
+## Scheduled jobs
+
+Offline check every 5 minutes, self-test at 9 PM, morning report at 7 AM and tonight's weather risk at 6 PM (all India time). The weather job reads the forecast for the house's `lat` and `lon` (set in `seed.py`) from [Open-Meteo](https://open-meteo.com/) and warns the family on cold, still nights.

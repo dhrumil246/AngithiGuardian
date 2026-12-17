@@ -1,7 +1,7 @@
 // Client for the backend HTTP API (backend/src/api.py). Every call carries the Cognito ID token.
 import { idToken } from './auth'
 import { config } from './config'
-import type { House } from './types'
+import type { House, HouseEvent } from './types'
 
 export class ApiError extends Error {
   status: number
@@ -30,4 +30,10 @@ export const api = {
   acknowledge: (roomId: string) => call('POST', `/rooms/${encodeURIComponent(roomId)}/ack`),
   selfTest: (roomId: string) => call('POST', `/rooms/${encodeURIComponent(roomId)}/selftest`),
   presence: (home: boolean) => call<{ home: boolean }>('POST', '/me/presence', { home }),
+  fan: (roomId: string) => call('POST', `/rooms/${encodeURIComponent(roomId)}/fan`),
+  heater: (roomId: string) => call('POST', `/rooms/${encodeURIComponent(roomId)}/heater`),
+  events: () => call<HouseEvent[]>('GET', '/events'),
+  push: (subscription: PushSubscriptionJSON) => call('POST', '/me/push', { subscription }),
+  addRoom: (name: string, sleepers: string[]) =>
+    call<{ roomId: string; thing: string; secrets: string }>('POST', '/rooms', { name, sleepers }),
 }

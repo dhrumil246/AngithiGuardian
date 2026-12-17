@@ -15,7 +15,7 @@ from decimal import Decimal
 import boto3
 
 from common import (ACT_PPM, house, log_event, minutes_to_danger, now_ms, readings, room_state,
-                    split_device_id, state_from_ppm, telegram)
+                    split_device_id, state_from_ppm, push, telegram)
 
 sfn = boto3.client("stepfunctions")
 TREND_LEN = 30           # per-minute points kept on the room for the dashboard curve
@@ -39,8 +39,10 @@ def handler(event, _context):
         room = house.get_item(Key=key).get("Item") or {}
         if room.get("state") != "fault":  # a faulty device is not protecting the room: tell the family once
             log_event(house_id, room_id, "state", f"{room.get('state', 'safe')} to fault: CO sensor not responding")
-            telegram(f"{room.get('name', room_id)}: the CO sensor stopped responding. "
-                     "The device is not protecting the room right now. Check its wiring.")
+            text = (f"{room.get('name', room_id)}: the CO sensor stopped responding. "
+                    "The device is not protecting the room right now. Check its wiring.")
+            telegram(text)
+            push(house_id, "Device fault", text, f"/#/room/{room_id}/health")
         house.update_item(Key=key,
                           UpdateExpression="SET #s = :s, note = :n, lastSeen = :t, health = :h",
                           ExpressionAttributeNames={"#s": "state"},
@@ -99,6 +101,12 @@ def handler(event, _context):
 
     if state != prev_state:
         log_event(house_id, room_id, "state", f"{prev_state} to {state} at {ppm:.0f} ppm")
+        name = room.get("name", room_id)
+        if state == "danger":
+            push(house_id, f"Danger: gas in {name}", f"CO {ppm:.0f} ppm. Calling family now.", f"/#/alert/{room_id}")
+        elif state == "act" and prev_state != "danger":
+            push(house_id, f"Gas rising in {name}", f"CO {ppm:.0f} ppm. The device opened the window and woke the room.",
+                 f"/#/room/{room_id}")
 
     no_response = state == "act" and not ack_at and act_since and ts - act_since >= ACT_NO_RESPONSE_S * 1000
     if (state == "danger" or no_response) and not room.get("escalation"):

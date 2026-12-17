@@ -1,5 +1,5 @@
 // Sample household used until the backend API exists. Swap getHouse() in api.ts for the real call.
-import type { HealthItem, House, Room } from './types'
+import type { HealthItem, House, HouseEvent, Room } from './types'
 
 const flat = (v: number, n = 30) => Array.from({ length: n }, (_, i) => v + ((i * 7) % 3) - 1)
 
@@ -41,6 +41,9 @@ export const sampleHouse = (): House => ({
   name: 'Sharma house',
   tonightRisk: 'high',
   outsideC: 4,
+  me: 'Rahul',
+  admin: true,
+  pushKey: '',
   members: [
     { name: 'Papa', home: true, room: PAPA_ID },
     { name: 'Mummy', home: true, room: PAPA_ID },
@@ -114,3 +117,24 @@ export const sampleHouse = (): House => ({
 
 /** The demo: an agarbatti under the jar heats Papa's room, the device acts, family is called, then it clears. */
 export const DEMO_PPM = [12, 18, 26, 38, 52, 66, 82, 104, 128, 156, 182, 150, 110, 74, 44, 22, 14]
+
+/** Sample alerts inbox: last night, newest first. */
+export function sampleEvents(): HouseEvent[] {
+  const at = (h: number, m: number) => {
+    const d = new Date()
+    d.setDate(d.getDate() - (h < 12 ? 0 : 1))
+    d.setHours(h, m, 0, 0)
+    return d.getTime()
+  }
+  return [
+    { at: at(6, 40), roomId: 'bathroom', kind: 'state', detail: 'safe to fault: CO sensor not responding' },
+    { at: at(2, 19), roomId: PAPA_ID, kind: 'state', detail: 'act to safe at 18 ppm' },
+    { at: at(2, 9), roomId: PAPA_ID, kind: 'ack', detail: 'Rahul pressed 1 on the call and is going' },
+    { at: at(2, 7), roomId: PAPA_ID, kind: 'call', detail: 'Rahul: Calling now' },
+    { at: at(2, 6), roomId: PAPA_ID, kind: 'escalation', detail: 'Started calling family' },
+    { at: at(2, 6), roomId: PAPA_ID, kind: 'state', detail: 'act to danger at 152 ppm' },
+    { at: at(2, 1), roomId: PAPA_ID, kind: 'state', detail: 'watch to act at 74 ppm' },
+    { at: at(21, 0), roomId: 'dadi', kind: 'selftest', detail: 'Self-test passed' },
+    { at: at(22, 40), roomId: PAPA_ID, kind: 'state', detail: 'Door closed, angithi lit: bedtime warning played' },
+  ].sort((a, b) => b.at - a.at)
+}

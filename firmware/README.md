@@ -12,10 +12,11 @@ One device per bedroom. It protects the room on its own, with or without Wi-Fi, 
 | Danger, 150 ppm | Siren and "leave the room now" |
 
 - **"I'm awake" button:** silences the alarm for 5 minutes and tells the family someone is up. It sounds again if CO is still high.
-- **Stepping down:** a lower level must hold for 2 minutes before the device steps down. The vent and heater cut stay until the air has been under 20 ppm for 5 minutes.
+- **Stepping down:** a lower level must hold for 2 minutes before the device steps down. The vent stays open until the air has been under 20 ppm for 5 minutes. The heater stays cut until the family admin turns it back on from the app (or the device restarts), and never while CO is at 70 ppm or more.
 - **Warm-up and faults:** for the first 3 minutes the sensor warms up (blue light). After that, no reading for 10 s is a fault: purple light and one chirp a minute, like a smoke alarm. A broken device never looks safe.
 - **From the cloud (device shadow):**
-  - `vent`: the app's "Open the window vent" holds the vent open for 10 minutes.
+  - `vent` and `fan`: the app's buttons hold the vent open or the fan on for 10 minutes.
+  - `heater`: the admin's "Turn the heater back on".
   - `selftest`: runs the self-test (vent with the flap switch, fan, relay, speaker, then a button press within a minute). The 9 PM schedule triggers it too, and every result shows on the device health screen.
   - `announce`: another room is in danger, so the device plays the alert 3 times.
 - **Telemetry:** published every 5 s and at once on any change. The format is in `backend/README.md`.

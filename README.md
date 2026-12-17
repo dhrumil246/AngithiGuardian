@@ -21,3 +21,7 @@ Press **Run the agarbatti test** to watch a room climb from safe to danger, take
 ## Connect to your house
 
 Without settings the dashboard shows a sample house. To use the real backend, deploy `backend/` (see its README), then copy `web/.env.example` to `web/.env.local` and fill it from the stack outputs: `ApiUrl`, `UserPoolId` and `UserPoolClientId`. Restart `npm run dev` and sign in with a user the admin created.
+
+## Host the dashboard
+
+Connect the repo in the AWS Amplify console; `amplify.yml` builds `web/`. Add the three `VITE_` values as Amplify environment variables, then redeploy the backend with `AllowedOrigin` set to the Amplify URL. On a phone, add the site to the Home Screen to use it as an app and get alerts.

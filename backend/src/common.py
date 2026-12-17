@@ -2,9 +2,11 @@
 import json
 import os
 import time
+import urllib.parse
 import urllib.request
 
 import boto3
+from boto3.dynamodb.conditions import Key
 
 WATCH_PPM = 35
 ACT_PPM = 70
@@ -95,3 +97,48 @@ def telegram(text: str) -> bool:
             return r.status == 200
     except OSError:
         return False
+
+
+# ---------- Web Push ----------
+# Only real browser push services: a signed-in user must not make our Lambdas POST to any URL they like.
+PUSH_HOSTS = ("fcm.googleapis.com", "updates.push.services.mozilla.com", ".push.apple.com", ".notify.windows.com")
+
+
+def push_endpoint_ok(endpoint: str) -> bool:
+    u = urllib.parse.urlparse(endpoint)
+    host = u.hostname or ""
+    return u.scheme == "https" and any(host == h or (h.startswith(".") and host.endswith(h)) for h in PUSH_HOSTS)
+
+
+def push(house_id: str, title: str, body: str, url: str = "/") -> int:
+    """Notify every phone in the house that turned alerts on. Returns how many got it."""
+    key = os.environ.get("VAPID_PRIVATE_KEY")
+    if not key:
+        return 0
+    from pywebpush import WebPushException, webpush  # imported here so tests and other paths need no crypto libs
+
+    subs = house.query(KeyConditionExpression=Key("houseId").eq(house_id) & Key("sk").begins_with("push#"))["Items"]
+    sent = 0
+    for s in subs:
+        try:
+            webpush(json.loads(s["sub"]), json.dumps({"title": title, "body": body, "url": url}),
+                    vapid_private_key=key, vapid_claims={"sub": os.environ["VAPID_SUBJECT"]},
+                    ttl=600, timeout=5, headers={"Urgency": "high"})
+            sent += 1
+        except WebPushException as e:
+            if e.response is not None and e.response.status_code in (404, 410):  # phone unsubscribed
+                house.delete_item(Key={"houseId": house_id, "sk": s["sk"]})
+            else:
+                print(json.dumps({"push_error": str(e)}))
+    return sent
+
+
+# ---------- weather ----------
+def night_risk(temps: list[float], winds: list[float]) -> str:
+    """Cold, still nights are when families shut the room with the angithi inside."""
+    low, wind = min(temps), sum(winds) / len(winds)
+    if low <= 8 and wind <= 10:
+        return "high"
+    if low <= 12:
+        return "medium"
+    return "low"

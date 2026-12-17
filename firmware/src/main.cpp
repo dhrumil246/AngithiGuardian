@@ -37,7 +37,7 @@ const String SHADOW = String("$aws/things/") + THING_NAME + "/shadow";
 Room room;
 Bedtime bedtime;
 float ppm = 0;
-uint32_t lastFrame = 0, manualVentUntil = 0, lastPublish = 0;
+uint32_t lastFrame = 0, manualVentUntil = 0, manualFanUntil = 0, lastPublish = 0;
 bool publishNow = false, justTested = false;
 bool fanOn = false, heaterOn = true, ventCommanded = false;
 uint8_t announceLeft = 0;
@@ -156,7 +156,7 @@ void setRelay(int pin, bool on) { digitalWrite(pin, on != RELAY_ACTIVE_LOW ? HIG
 
 void applyOutputs(uint32_t now) {
   ventCommanded = room.ventOpen || int32_t(manualVentUntil - now) > 0 || testVent;
-  fanOn = room.ventOpen || testFan;
+  fanOn = room.ventOpen || int32_t(manualFanUntil - now) > 0 || testFan;
   heaterOn = !room.heaterCut && !testHeaterOff;
   vent.write(ventCommanded ? SERVO_OPEN : SERVO_CLOSED);
   setRelay(PIN_FAN, fanOn);
@@ -275,7 +275,7 @@ void publishTelemetry(uint32_t now) {
   if (mqtt.publish(TOPIC_TELEMETRY.c_str(), body.c_str())) justTested = false;
 }
 
-// Shadow: the app and the escalation Lambda set desired.vent / selftest / announce. Each is a one-shot
+// Shadow: the app and the escalation Lambda set desired.vent / fan / heater / selftest / announce. Each is a one-shot
 // command, so the device clears it (sets it to null) once handled.
 void onMessage(char *topic, byte *payload, unsigned int len) {
   JsonDocument d;
@@ -291,6 +291,8 @@ void onMessage(char *topic, byte *payload, unsigned int len) {
     desired[k] = nullptr;
     if (boot) continue;  // left over from while the device was off: clear, don't act
     if (!strcmp(k, "vent")) manualVentUntil = millis() + MANUAL_VENT_MS;
+    else if (!strcmp(k, "fan")) manualFanUntil = millis() + MANUAL_VENT_MS;
+    else if (!strcmp(k, "heater")) room.restoreHeater();
     else if (!strcmp(k, "selftest")) startTest();
     else if (!strcmp(k, "announce")) announceLeft = 3;
   }

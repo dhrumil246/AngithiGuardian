@@ -131,11 +131,13 @@ export function useHouse() {
     )
   const openVent = (id: string) => act(() => api.openVent(id), () => updateRoom(id, r => ({ ...r, vent: 'open' })))
   const selfTest = (id: string) => act(() => api.selfTest(id), () => undefined)
+  const runFan = (id: string) => act(() => api.fan(id), () => updateRoom(id, r => ({ ...r, fan: true })))
+  const heaterOn = (id: string) => act(() => api.heater(id), () => updateRoom(id, r => ({ ...r, heater: true })))
   const setPresence = (name: string, home: boolean) =>
     act(
       () => api.presence(home),
       () => setLoad(l => (l.status === 'ready' ? { ...l, house: { ...l.house, members: l.house.members.map(m => (m.name === name ? { ...m, home } : m)) } } : l)),
     )
 
-  return { load, reload, fetchHouse, runDemo, demoRunning, acknowledge, openVent, selfTest, setPresence, actionError }
+  return { load, reload, fetchHouse, runDemo, demoRunning, acknowledge, openVent, selfTest, runFan, heaterOn, setPresence, actionError }
 }

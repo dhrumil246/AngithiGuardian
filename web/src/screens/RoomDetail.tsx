@@ -2,7 +2,10 @@ import { Curve, Glyph, Ramp, Status } from '../components/bits'
 import { onRamp, roomTitle } from '../levels'
 import type { Room } from '../types'
 
-export function RoomDetail({ room, onOpenVent }: { room: Room; onOpenVent: () => void }) {
+type Controls = { onOpenVent: () => void; onFan: () => void; onHeater?: () => void }
+
+export function RoomDetail({ room, onOpenVent, onFan, onHeater }: { room: Room } & Controls) {
+  const alarm = room.state === 'act' || room.state === 'danger'
   const reading = onRamp(room.state) && room.ppm !== null
   return (
     <section className="screen" aria-labelledby="room-title">
@@ -45,6 +48,14 @@ export function RoomDetail({ room, onOpenVent }: { room: Room; onOpenVent: () =>
         <button className="btn btn--primary btn--wide" type="button" onClick={onOpenVent} disabled={room.vent === 'open'}>
           {room.vent === 'open' ? 'Window vent is open' : 'Open the window vent'}
         </button>
+        <button className="btn btn--ghost btn--wide" type="button" onClick={onFan} disabled={room.fan}>
+          {room.fan ? 'Fan is on' : 'Run the fan for 10 minutes'}
+        </button>
+        {onHeater && !room.heater && (
+          <button className="btn btn--ghost btn--wide" type="button" onClick={onHeater} disabled={alarm}>
+            {alarm ? 'Heater stays off until the air is safe' : 'Turn the heater back on'}
+          </button>
+        )}
         <a className="btn btn--ghost btn--wide" href={`#/room/${room.id}/health`}>
           <Glyph kind={room.health.every(h => h.ok) ? 'safe' : 'check'} />
           Device health

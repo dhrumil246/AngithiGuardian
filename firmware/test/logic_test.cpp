@@ -31,8 +31,10 @@ int main() {
   r.update(5, 20000 + 4 * MIN);
   assert(r.level == SAFE && r.ventOpen && !r.awake);
   r.update(5, 20000 + 7 * MIN);
-  assert(!r.ventOpen && !r.heaterCut);  // clear for 5 min
+  assert(!r.ventOpen && r.heaterCut);  // clear for 5 min: vent closes, heater waits for the admin
+  assert(r.restoreHeater() && !r.heaterCut);
   r.update(80, 0);
+  assert(!r.restoreHeater() && r.heaterCut);  // never during an alarm
   r.update(80, 0xFFFFF000u);  // millis() wraps without false holds
   assert(r.ventOpen);
 
