@@ -120,3 +120,15 @@ a.room:hover { background: var(--color-paper-3); }
   .wordmark { font-size: var(--text-lg); }
   .big { font-size: 3.5rem; }
 }
+
+/* sign-in and messages */
+.signin { max-width: 400px; }
+.form { display: grid; gap: var(--space-md); }
+.form label { display: grid; gap: var(--space-2xs); font-size: var(--text-sm); color: var(--color-ink-2); }
+.form input { min-height: 44px; padding: 0 var(--space-sm); background: var(--color-paper-2); color: var(--color-ink); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-well); transition: border-color var(--dur-short) var(--ease-out); }
+.form input:hover { border-color: var(--color-muted); }
+.form input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.form-error, .action-error { color: var(--color-ink); font-size: var(--text-sm); padding: var(--space-sm); border: var(--rule-hair) solid var(--heat-3); border-radius: var(--radius-well); }
+.action-error { max-width: 560px; margin: var(--space-md) auto 0; }
+.presence { margin-top: var(--space-sm); }
+.mode-note { text-align: center; color: var(--color-muted); font-size: var(--text-xs); padding-bottom: var(--space-lg); }

@@ -24,7 +24,8 @@ function RoomCard({ room }: { room: Room }) {
   )
 }
 
-export function Overview({ house }: { house: House }) {
+export function Overview({ house, me, onPresence }: { house: House; me: string | null; onPresence: (name: string, home: boolean) => void }) {
+  const mine = house.members.find(m => m.name === me)
   const summary = houseSummary(house.rooms)
   return (
     <section className="screen" aria-labelledby="house-title">
@@ -58,6 +59,11 @@ export function Overview({ house }: { house: House }) {
             </li>
           ))}
         </ul>
+        {mine && (
+          <button className="btn btn--ghost presence" type="button" onClick={() => onPresence(mine.name, !mine.home)}>
+            {mine.home ? 'I’m leaving home' : 'I’m home now'}
+          </button>
+        )}
       </div>
     </section>
   )
