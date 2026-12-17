@@ -1,0 +1,19 @@
+# Angithi Guardian
+
+A low-cost ESP32 device that protects families sleeping beside a coal angithi from carbon monoxide: it opens the vent, wakes the room in Hindi, alerts the rest of the house and phones family. Built for WinterHacks 2026 on AWS.
+
+## Repository
+
+- `web/` — family dashboard (React + Vite + TypeScript). Runs on sample data until the backend is connected.
+- `backend/` — AWS SAM stack (coming next)
+- `firmware/` — ESP32 firmware (coming next)
+
+## Run the dashboard
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Press **Run the agarbatti test** to watch a room climb from safe to danger, take over the screen, and clear once the window opens.
