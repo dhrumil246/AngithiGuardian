@@ -17,3 +17,7 @@ npm run dev
 ```
 
 Press **Run the agarbatti test** to watch a room climb from safe to danger, take over the screen, and clear once the window opens.
+
+## Connect to your house
+
+Without settings the dashboard shows a sample house. To use the real backend, deploy `backend/` (see its README), then copy `web/.env.example` to `web/.env.local` and fill it from the stack outputs: `ApiUrl`, `UserPoolId` and `UserPoolClientId`. Restart `npm run dev` and sign in with a user the admin created.
