@@ -7,7 +7,7 @@ const message = (e: unknown) => {
   const text = e instanceof Error ? e.message : String(e)
   if (/Incorrect username or password|User does not exist/i.test(text)) return 'That email and password don’t match. Check both and try again.'
   if (/Password does not conform/i.test(text)) return 'Use at least 8 characters with a number, a capital and a symbol.'
-  if (/Failed to fetch|Network/i.test(text)) return 'No internet connection. The devices keep protecting every room on their own.'
+  if (/Failed to fetch|Network/i.test(text)) return 'Connection failed. Check your network and try again.'
   return text
 }
 

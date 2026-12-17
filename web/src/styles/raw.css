@@ -1,0 +1,22 @@
+.raw-view { --signal: #8cd7cd; max-width: 760px; margin: auto; padding: clamp(18px,4vw,42px) 18px; }
+.raw-view[data-stage="Watch"] { --signal: #ffda59; }
+.raw-view[data-stage="Act"] { --signal: #ffa059; }
+.raw-view[data-stage="Call"] { --signal: #ff6964; }
+.raw-line, .raw-controls { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap }
+.raw-note, .raw-events p, .raw-view small { color:var(--color-muted); font-size:.85rem }
+.raw-note { margin:10px 0 24px }
+.raw-view button { color:var(--color-ink); border:1px solid #ffffff36; padding:7px 14px; background:var(--color-paper-3); border-radius:30px; cursor:pointer; text-transform:capitalize }
+.raw-view button:hover { border-color:var(--signal) }
+.raw-controls { justify-content:start; font-size:.88rem }
+.raw-controls strong { margin-right:auto }
+.raw-panel { padding:clamp(16px,4vw,32px); margin:20px 0 28px; background:linear-gradient(145deg,color-mix(in srgb,var(--signal) 10%,var(--color-paper-2)),var(--color-paper-2) 62%); border:1px solid var(--color-rule); border-radius:24px }
+.raw-panel strong, .raw-value em, .raw-panel svg { color:var(--signal) }
+.raw-panel strong { text-transform:uppercase; letter-spacing:.08em; font-size:.8rem }
+.raw-value { margin:24px 0 8px; text-align:right }
+.raw-value b { display:block; font:500 clamp(52px,11vw,84px)/1 var(--font-body); letter-spacing:-.05em; text-align:left }
+.raw-value em { display:block; font: 500 clamp(26px,6vw,44px)/1.25 var(--font-display) }
+.raw-panel h2 { margin:28px 0 16px }
+.raw-panel svg { width:100%; margin-bottom:8px }
+.raw-events p { margin:10px 0 }
+.raw-events .raw-line { padding:12px 0; border-bottom:1px solid var(--color-rule); font-size:.9rem; text-transform:capitalize }
+@media(max-width:520px){.raw-controls strong { width:100% } .raw-controls button { flex:1; padding:7px 8px }}

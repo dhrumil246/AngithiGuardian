@@ -1,0 +1,110 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Angithi Guardian single-device MQ-7 prototype
+Parameters:
+  AllowedOrigin:
+    Type: String
+    Default: http://localhost:5173
+Globals:
+  Function:
+    Runtime: python3.12
+    CodeUri: raw/
+    Timeout: 12
+    Environment:
+      Variables:
+        TABLE: !Ref Readings
+Resources:
+  Device:
+    Type: AWS::IoT::Thing
+    Properties:
+      ThingName: AngithiGuardian_ESP32
+  DevicePolicy:
+    Type: AWS::IoT::Policy
+    Properties:
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: iot:Connect
+            Resource: !Sub arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:client/${Device}
+          - Effect: Allow
+            Action: iot:Publish
+            Resource:
+              - !Sub arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/angithi/guardian/device-001/telemetry
+              - !Sub arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/angithi/guardian/device-001/status
+  Readings:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: deviceId, AttributeType: S }
+        - { AttributeName: timestamp, AttributeType: S }
+      KeySchema:
+        - { AttributeName: deviceId, KeyType: HASH }
+        - { AttributeName: timestamp, KeyType: RANGE }
+      TimeToLiveSpecification: { AttributeName: expires, Enabled: true }
+  Processor:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handler.ingest
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:Query, dynamodb:PutItem]
+              Resource: !GetAtt Readings.Arn
+      Events:
+        Telemetry:
+          Type: IoTRule
+          Properties:
+            AwsIotSqlVersion: '2016-03-23'
+            Sql: "SELECT encode(*, 'base64') AS data FROM 'angithi/guardian/device-001/telemetry'"
+  Pool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UsernameAttributes: [email]
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true }
+  Client:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Pool
+      GenerateSecret: false
+      ExplicitAuthFlows: [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: [!Ref AllowedOrigin]
+        AllowHeaders: [authorization, content-type]
+        AllowMethods: [GET]
+      Auth:
+        DefaultAuthorizer: Cognito
+        Authorizers:
+          Cognito:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${Pool}
+              audience: [!Ref Client]
+  Reader:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handler.history
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt Readings.Arn
+      Events:
+        History:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /readings, Method: GET }
+Outputs:
+  ApiUrl:
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}
+  UserPoolId:
+    Value: !Ref Pool
+  UserPoolClientId:
+    Value: !Ref Client
+  DevicePolicyName:
+    Value: !Ref DevicePolicy
+  TableName:
+    Value: !Ref Readings

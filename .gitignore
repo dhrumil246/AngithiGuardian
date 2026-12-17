@@ -1,0 +1,14 @@
+.venv/
+.local/
+.pio/
+.vscode/
+__pycache__/
+.pytest_cache/
+*.pem*
+*.crt
+*.key
+*.p12
+.env*
+secrets.h
+*.zip
+build/

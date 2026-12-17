@@ -1,6 +1,14 @@
 # Angithi Guardian
 
-**A ₹1,500 bedside device that keeps a coal angithi from killing a sleeping family, and calls for help when it can't.**
+**Current MQ-7 prototype** · [Run the simulator, deploy the isolated AWS stack and build the ESP32 firmware](docs/mq7.md). Use `npm run dev -- --mode mq7` in `web/` with the local API running. [Verification checklist](docs/test-results.md).
+
+Only raw ADC readings are available. Watch, Act and Call are simulated. This is an uncalibrated prototype and cannot protect people. Never generate CO for testing.
+
+## Original full-device concept
+
+The following describes the separate ZE07 design and its intended capabilities. The cost, actuators, protection and calls below are unverified for the current build. Do not use the original stack or firmware for the MQ-7.
+
+**A proposed bedside device for rooms heated with a coal angithi.**
 
 Every winter in North India, families keep a coal angithi burning in a closed room to get through the night. Coal smoulders into carbon monoxide (CO), which has no smell or colour and puts people to sleep before it kills them. Each winter brings news of whole families found in the morning.
 
