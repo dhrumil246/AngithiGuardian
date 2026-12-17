@@ -6,14 +6,16 @@
 - [x] Dashboard and local replay
 - [x] Firmware compilation
 - [x] Live AWS round trip
-- [ ] Physical board and serial
+- [x] ESP32 serial and USB bridge to the hosted dashboard
+- [ ] Direct ESP32 Wi-Fi/MQTT test
 
 ## 17 December 2026 · Windows
 
 - Python 3.12 passed 21 MQ-7 tests and 15 existing backend tests. Moto emulated DynamoDB. These tests bypass the network and IoT broker.
 - cfn-lint passed for ap-south-1. CloudFormation successfully deployed and updated the angithi-raw stack in Mumbai.
 - npm production builds passed for both default and mq7 modes. Oxlint passed. Chromium at 390 px showed simulated Baseline, Watch, Act and Call. At 1280 px it showed No recent signal after publishing stopped.
-- PlatformIO esp32dev built both serial-only and network-enabled images using placeholder secrets. No serial port was detected. Sensor calibration, heater operation, Wi-Fi recovery and TLS on the board are unverified.
+- PlatformIO esp32dev built both serial-only and network-enabled images using placeholder secrets. Sensor calibration, heater operation, Wi-Fi recovery and TLS on the board are unverified.
+- A subsequent physical test used the existing Arduino sketch on COM3 at 115200 baud. The operator confirmed the sensor was attached. The USB bridge published 13 raw samples, range 909–928. The authenticated Amplify dashboard matched the final sample of 916 at 17:40:53 UTC in hardware / Monitoring mode. No firmware was flashed. Two additional bridge tests passed.
 - Published five MQTT samples via mutual TLS and verified their arrival in DynamoDB. The authenticated API and browser matched the 1842 sample at 17:29:28 UTC on Amplify. An anonymous request returned HTTP 401.
 - The filmed 49-sample run showed Watch, Act, Call, Recovery and Baseline. A separate mobile viewport answered the simulated Call at 17:30:54 UTC. DynamoDB stored the acknowledgement on the 17:30:42 UTC item. The browser flagged stale data after the run stopped.
 - The signed-in hosted replay control returned HTTP 202. A 390 px browser acknowledged a second Call at 17:35:27 UTC, then observed Recovery and Baseline. The two 49-sample runs and six individual samples accounted for 104 rows.
