@@ -43,7 +43,7 @@ def room_view(room_id: str, r: dict, me: str) -> dict:
             "offline": "No data from the device. Not counted as safe."}.get(state, r.get("note", ""))
     return {
         "id": room_id, "name": r.get("name", room_id), "sleepers": sleepers, "isYou": me in sleepers,
-        "state": state, "ppm": None if state == "offline" else float(r.get("ppm", 0)),
+        "state": state, "ppm": None if state in ("offline", "fault", "warming") else float(r.get("ppm", 0)),
         "trend": [float(x) for x in r.get("trend", [])], "note": note,
         "door": r.get("door", "closed"), "angithi": r.get("angithi", "off"), "vent": r.get("vent", "closed"),
         "fan": bool(r.get("fan")), "heater": bool(r.get("heater")),

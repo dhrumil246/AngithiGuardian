@@ -1,0 +1,6 @@
+.pio/
+include/secrets.h
+data/*.mp3
+*.pem
+*.key
+test/logic_test

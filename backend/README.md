@@ -67,8 +67,10 @@ The device publishes to `ag/sharma-papa/telemetry` every 5 s:
 
 ```json
 {"ppm": 41.5, "door": "closed", "angithi": "lit", "vent": "closed", "fan": false, "heater": true,
- "battery": 92, "rssi": -58, "awake": false, "fw": "1.3"}
+ "battery": 92, "rssi": -58, "awake": false, "fw": "1.3", "smoke": 3, "health": [...]}
 ```
+
+Optional fields: `"status"` is `"warming"`, `"fault"` or `"test"` and overrides the room state unless CO reads Act or higher; `"tested": true` comes once after a self-test and stamps the room's last self-test time. `health` is the list the device health screen shows. The firmware is in `firmware/`.
 
 It listens on its shadow for `desired.vent`, `desired.selftest` and `desired.announce` (another room is in danger: play the alert).
 

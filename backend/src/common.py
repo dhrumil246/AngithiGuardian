@@ -27,6 +27,18 @@ def state_from_ppm(ppm: float) -> str:
     return "safe"
 
 
+DEVICE_STATUS = ("warming", "fault", "test")
+
+
+def room_state(ppm: float, status: str | None) -> str:
+    """State from the reading, unless the device says it is warming up, faulty or self-testing.
+    A real act or danger reading still wins over warming and test; a fault has no trustworthy reading."""
+    state = state_from_ppm(ppm)
+    if status in DEVICE_STATUS and (status == "fault" or state in ("safe", "watch")):
+        return status
+    return state
+
+
 def minutes_to_danger(trend: list[float]) -> int | None:
     """Minutes until CALL_PPM from a straight-line fit of the last 5 per-minute readings."""
     pts = trend[-5:]

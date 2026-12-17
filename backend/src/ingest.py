@@ -2,22 +2,26 @@
 
 Topic: ag/<houseId>-<roomId>/telemetry, every 5 s. Payload:
   {"ppm": 41.5, "door": "closed", "angithi": "lit", "vent": "closed", "fan": false, "heater": true,
-   "battery": 92, "rssi": -58, "awake": false, "fw": "1.3"}
+   "battery": 92, "rssi": -58, "awake": false, "fw": "1.3", "smoke": 3,
+   "status": "warming" | "fault" | "test" (optional), "health": [{part, ok, status, detail}], "tested": true (after a self-test)}
 The device already acted on its own (offline rule); this records it, predicts, and starts escalation.
 """
 import json
 import os
 import time
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import boto3
 
-from common import (ACT_PPM, house, log_event, minutes_to_danger, now_ms, readings, split_device_id,
-                    state_from_ppm)
+from common import (ACT_PPM, house, log_event, minutes_to_danger, now_ms, readings, room_state,
+                    split_device_id)
 
 sfn = boto3.client("stepfunctions")
 TREND_LEN = 30           # per-minute points kept on the room for the dashboard curve
 ACT_NO_RESPONSE_S = 120  # act with nobody pressing "I'm awake" for this long also escalates
+IST = timezone(timedelta(hours=5, minutes=30))
+STATUS_NOTE = {"warming": "Sensor warming up", "fault": "CO sensor not responding", "test": "Self-test running"}
 
 
 def _dec(v):
@@ -29,13 +33,21 @@ def handler(event, _context):
     house_id, room_id = split_device_id(device_id)
     ppm = float(event["ppm"])
     ts = now_ms()
+    status = event.get("status")
+    if status == "fault":  # no trustworthy reading: record the fault, keep the curve as it was
+        house.update_item(Key={"houseId": house_id, "sk": f"room#{room_id}"},
+                          UpdateExpression="SET #s = :s, note = :n, lastSeen = :t, health = :h",
+                          ExpressionAttributeNames={"#s": "state"},
+                          ExpressionAttributeValues={":s": "fault", ":n": STATUS_NOTE["fault"], ":t": ts,
+                                                     ":h": event.get("health", [])})
+        return {"state": "fault"}
 
     readings.put_item(Item={"deviceId": device_id, "ts": ts, "ppm": _dec(ppm), "ttl": int(time.time()) + 7 * 86400})
 
     key = {"houseId": house_id, "sk": f"room#{room_id}"}
     room = house.get_item(Key=key).get("Item") or {}
     prev_state = room.get("state", "safe")
-    state = state_from_ppm(ppm)
+    state = room_state(ppm, status)
 
     trend = [float(x) for x in room.get("trend", [])]
     if ts - int(room.get("trendAt", 0)) >= 60_000:
@@ -64,6 +76,16 @@ def handler(event, _context):
         "heater": bool(event.get("heater")), "battery": event.get("battery"), "rssi": event.get("rssi"),
         "fw": event.get("fw"), "acted": acted, "actSince": act_since, "ackAt": ack_at, "offlineAlerted": False,
     }
+    if "smoke" in event:
+        updates["smoke"] = event["smoke"]
+    if "health" in event:
+        updates["health"] = event["health"]
+    if event.get("tested"):
+        all_ok = all(h.get("ok") for h in event.get("health", []))
+        when = datetime.fromtimestamp(ts / 1000, IST).strftime("%-d %b, %-I:%M %p")
+        updates["lastSelfTest"] = f"{when} {'✓' if all_ok else '✗'}"
+        log_event(house_id, room_id, "selftest", "Self-test passed" if all_ok else "Self-test found a problem")
+    updates["note"] = STATUS_NOTE.get(state, "")
     if state == "safe":
         updates["escalation"] = ""
         updates["alerted"] = []

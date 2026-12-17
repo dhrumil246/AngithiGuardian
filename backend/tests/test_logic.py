@@ -5,13 +5,22 @@ import sys
 os.environ.setdefault("AWS_DEFAULT_REGION", "ap-south-1")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from common import minutes_to_danger, split_device_id, state_from_ppm  # noqa: E402
+from common import minutes_to_danger, room_state, split_device_id, state_from_ppm  # noqa: E402
 from escalate import contacts, room_title  # noqa: E402
 
 
 def test_levels_match_dashboard():
     assert [state_from_ppm(p) for p in (0, 34.9, 35, 69, 70, 149, 150, 400)] == [
         "safe", "safe", "watch", "watch", "act", "act", "danger", "danger"]
+
+
+def test_device_status_overrides_only_quiet_readings():
+    assert room_state(10, "warming") == "warming"
+    assert room_state(40, "test") == "test"
+    assert room_state(90, "test") == "act"         # a real alarm beats the self-test
+    assert room_state(0, "fault") == "fault"
+    assert room_state(10, None) == "safe"
+    assert room_state(10, "bogus") == "safe"
 
 
 def test_minutes_to_danger():
