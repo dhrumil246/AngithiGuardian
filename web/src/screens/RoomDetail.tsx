@@ -54,7 +54,7 @@ export function RoomDetail({ room, onOpenVent }: { room: Room; onOpenVent: () =>
   )
 }
 
-export function Health({ room }: { room: Room }) {
+export function Health({ room, onSelfTest }: { room: Room; onSelfTest: () => void }) {
   const passed = room.health.filter(h => h.ok).length
   return (
     <section className="screen" aria-labelledby="health-title">
@@ -81,7 +81,7 @@ export function Health({ room }: { room: Room }) {
           ))}
         </tbody>
       </table>
-      <button className="btn btn--ghost btn--wide" type="button">Run full self-test</button>
+      <button className="btn btn--ghost btn--wide" type="button" onClick={onSelfTest}>Run full self-test</button>
     </section>
   )
 }
