@@ -2,27 +2,12 @@ import argparse
 import json
 import time
 from datetime import datetime, timezone
+from backend.raw.demo import SCENARIOS, TOPIC, reading
 from pathlib import Path
 from threading import Event
 
-TOPIC = "angithi/guardian/device-001/telemetry"
 THING = "AngithiGuardian_ESP32"
 CONFIG = Path(__file__).resolve().parents[1] / ".local"
-BASE = [1834, 1836, 1833, 1835, 1834]
-RISE = [1880, 1940, 2030, 2130, 2250]
-SCENARIOS = {
-    "baseline": [(x, "Baseline") for x in BASE],
-    "rising": [(x, "Baseline") for x in BASE] + [(x, "Watch") for x in RISE],
-    "critical": [(x, "Baseline") for x in BASE] + [(x, "Watch") for x in RISE]
-                + [(x, "Act") for x in [2360, 2450, 2540, 2600]]
-                + [(x, "Call") for x in [2700, 2750, 2800, 2820]],
-}
-
-
-def reading(raw, stage, when):
-    return dict(deviceId="device-001", timestamp=when.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                sensor="xcluma-mq7", rawAdc=raw, adcResolution=12, analogPin=34,
-                readingType="raw_adc", mode="simulated", demoStage=stage)
 
 
 def connect():

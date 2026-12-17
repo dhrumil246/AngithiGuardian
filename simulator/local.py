@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import boto3
 from moto import mock_aws
 
-from backend.raw.handler import history, ingest
+from backend.raw.handler import acknowledge, history, ingest
 from simulator.publish_simulated_readings import SCENARIOS, reading
 
 
@@ -41,6 +41,10 @@ class Demo(BaseHTTPRequestHandler):
         self.reply(history({}, None)["body"])
 
     def do_POST(self):
+        if self.path == "/acknowledge" and self.headers.get("Origin") == "http://localhost:5173":
+            body = self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 64)).decode("ascii", "replace")
+            result = acknowledge({"body": body}, None)
+            return self.reply(result["body"], result["statusCode"])
         scenario = self.path.removeprefix("/demo/")
         if self.headers.get("Origin") != "http://localhost:5173" or scenario not in SCENARIOS:
             return self.send_error(403)
@@ -49,8 +53,8 @@ class Demo(BaseHTTPRequestHandler):
         Demo.index = 0
         self.reply("{}")
 
-    def reply(self, body):
-        self.send_response(200)
+    def reply(self, body, status=200):
+        self.send_response(status)
         self.send_header("Access-Control-Allow-Origin", "http://localhost:5173")
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")

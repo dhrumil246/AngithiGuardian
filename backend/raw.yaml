@@ -73,9 +73,9 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       CorsConfiguration:
-        AllowOrigins: [!Ref AllowedOrigin]
+        AllowOrigins: [!Ref AllowedOrigin, 'http://localhost:5173']
         AllowHeaders: [authorization, content-type]
-        AllowMethods: [GET]
+        AllowMethods: [GET, POST]
       Auth:
         DefaultAuthorizer: Cognito
         Authorizers:
@@ -97,6 +97,53 @@ Resources:
         History:
           Type: HttpApi
           Properties: { ApiId: !Ref Api, Path: /readings, Method: GET }
+  Response:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handler.acknowledge
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:Query, dynamodb:UpdateItem]
+              Resource: !GetAtt Readings.Arn
+      Events:
+        Respond:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /acknowledge, Method: POST }
+  ReplayWorker:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: demo.run
+      Timeout: 64
+      EventInvokeConfig:
+        MaximumRetryAttempts: 0
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt Readings.Arn
+            - Effect: Allow
+              Action: iot:Publish
+              Resource: !Sub arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/angithi/guardian/device-001/telemetry
+  StartReplay:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: demo.start
+      Environment:
+        Variables:
+          WORKER: !Ref ReplayWorker
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:Query, dynamodb:PutItem]
+              Resource: !GetAtt Readings.Arn
+            - Effect: Allow
+              Action: lambda:InvokeFunction
+              Resource: !GetAtt ReplayWorker.Arn
+      Events:
+        Replay:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /replay, Method: POST }
 Outputs:
   ApiUrl:
     Value: !Sub https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}

@@ -19,7 +19,7 @@ def validate(data, now):
     fields = set(FIXED) | {"rawAdc", "timestamp", "mode"}
     if data.get("mode") == "simulated":
         fields.add("demoStage")
-        if data.get("demoStage") not in ("Baseline", "Watch", "Act", "Call"):
+        if data.get("demoStage") not in ("Baseline", "Watch", "Act", "Call", "Recovery"):
             raise ValueError("stage")
     elif data.get("mode") != "hardware":
         raise ValueError("mode")
@@ -72,3 +72,24 @@ def ingest(event, context):
 def history(event, context):
     return {"statusCode": 200, "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"},
             "body": json.dumps(list(reversed(recent(table()))), default=int)}
+
+
+def acknowledge(event, context):
+    """Record a simulated family response. No capability to alter hardware."""
+    db = table()
+    rows = recent(db)
+    incident = None
+    for row in rows:
+        if row["mode"] != "simulated" or row["status"] != "Call":
+            break
+        incident = row["timestamp"]
+    if incident is None or event.get("body") != incident:
+        return {"statusCode": 409, "body": "No matching simulation"}
+    age = datetime.now(timezone.utc) - datetime.strptime(rows[0]["timestamp"], FORMAT).replace(tzinfo=timezone.utc)
+    if age.total_seconds() >= 15:
+        return {"statusCode": 409, "body": "Simulation expired"}
+    db.update_item(Key={"deviceId": "device-001", "timestamp": incident},
+                   UpdateExpression="SET acknowledgedAt = if_not_exists(acknowledgedAt, :now)",
+                   ConditionExpression="attribute_exists(deviceId)",
+                   ExpressionAttributeValues={":now": datetime.now(timezone.utc).strftime(FORMAT)})
+    return {"statusCode": 200, "body": "Simulated response recorded"}

@@ -1,8 +1,31 @@
 # Angithi Guardian
 
-**Current MQ-7 prototype** · [Run the simulator, deploy the isolated AWS stack and build the ESP32 firmware](docs/mq7.md). Use `npm run dev -- --mode mq7` in `web/` with the local API running. [Verification checklist](docs/test-results.md).
+**What if nobody wakes up?** Angithi Guardian follows a simulated winter night from the first rising signal to a family member's response. We tested the entire AWS route with an MQTT simulator. Only the raw ADC input has been reported on the physical MQ-7. The prototype is uncalibrated and must never be used for life safety. Never produce CO for a test.
 
-Only raw ADC readings are available. Watch, Act and Call are simulated. This is an uncalibrated prototype and cannot protect people. Never generate CO for testing.
+[Submission writeup](docs/submission.md) | [Hosted demo instructions](docs/replay.md) | [Build and teardown](docs/mq7.md) | [Test evidence](docs/test-results.md)
+
+![A simulated call acknowledged by another browser during our AWS run](docs/answered.png)
+
+## Try the MQ-7 profile
+
+Open the [Amplify dashboard](https://demo.dizlyvz2hi0rf.amplifyapp.com) with a demo login. Choose **Run the night**, then **Press 1 to answer** on a second signed-in screen during Call. Both views read the same persisted acknowledgement. The room, voice prompts and escalation are a simulation. No phone is dialled.
+
+For a local run with no credentials, install requirements-demo.txt and run `python -m simulator.local`. In another terminal run `npm ci` and `npm run dev -- --mode mq7 --strictPort` from web/. Leave all AWS frontend variables unset for the local run.
+
+```mermaid
+flowchart LR
+  MQTT[ESP32 or MQTT simulator] -->|X.509| IoT[AWS IoT Core]
+  Replay[Authenticated replay Lambda] --> IoT
+  IoT --> Rule[IoT Rule] --> Processor[Lambda] --> DB[(DynamoDB)]
+  App[Amplify dashboard] -->|Cognito| API[API Gateway]
+  API --> Replay
+  API --> Readers[History and response Lambdas] --> DB
+```
+
+Use **firmware/mq7** and **backend/raw.yaml** for this profile. The original concept below uses a separate firmware target, AWS stack and frontend mode.
+
+<details>
+<summary>Original full-device concept and team architecture</summary>
 
 ## Original full-device concept
 
@@ -116,3 +139,5 @@ Built during WinterHacks 2026 (December 17–20) with [Claude Code](https://clau
 ## Licence
 
 [MIT](LICENSE)
+
+</details>

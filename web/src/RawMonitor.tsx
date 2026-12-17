@@ -3,11 +3,14 @@ import { config } from './config'
 import { idToken, signOut } from './auth'
 import { SignIn } from './screens/SignIn'
 import './styles/raw.css'
+import NightRoom from './NightRoom'
 
 type Reading = {
   timestamp: string
   rawAdc: number
-  status: 'Baseline' | 'Watch' | 'Act' | 'Call' | 'Monitoring'
+  status: 'Baseline' | 'Watch' | 'Act' | 'Call' | 'Recovery' | 'Monitoring'
+  acknowledgedAt?: string
+  receivedAt: string
   trend: string
   mode: 'hardware' | 'simulated'
 }
@@ -46,6 +49,9 @@ export default function RawMonitor() {
   const [error, setError] = useState('')
   const [login, setLogin] = useState(false)
   const [checked, setChecked] = useState(0)
+  const [voice, setVoice] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [starting, setStarting] = useState(false)
   useEffect(() => {
     if (login || (!local && !config.live)) return
     let active = true
@@ -76,23 +82,46 @@ export default function RawMonitor() {
   const fresh = last && !error && checked - Date.parse(last.timestamp) < 15000
   const session = rows.slice(rows.findLastIndex(r => r.mode !== last?.mode) + 1)
   const events = session.filter((r,i) => r.status !== session[i-1]?.status || r.trend !== session[i-1]?.trend)
+  const call = session.slice(session.findLastIndex(r => r.status !== 'Call') + 1)[0]
+  const ack = session.slice(session.findLastIndex(r => !['Recovery','Call'].includes(r.status))+1).find(r=>r.acknowledgedAt)?.acknowledgedAt
+  async function respond() {
+    const token = await idToken()
+    if (!call || !fresh) throw Error()
+    const response = await fetch(api+'/acknowledge', {method:'POST',body:call.timestamp,
+      headers:token ? {Authorization:'Bearer '+token}:{},signal:AbortSignal.timeout(5000)})
+    if (!response.ok) throw Error()
+  }
   return <main className="raw-view" data-stage={last?.status}>
     <div className="raw-line"><h1>Angithi Guardian</h1>
       {config.live && !login && <button onClick={async () => { await signOut(); setRows([]); setLogin(true) }}>Sign out</button>}
     </div>
     <p className="raw-note">Uncalibrated MQ-7 · Prototype only. Never use for life safety.</p>
     {login ? <SignIn onSignedIn={() => setLogin(false)} /> : <>
-      {local && <section className="raw-controls">
-        <strong>Local simulation</strong>
-        {['baseline','rising','critical'].map(s => <button key={s} onClick={async () => {
+      <section className="raw-controls">
+        <strong>{local?'Local simulation':config.live?'AWS · Mumbai':'Setup required'}</strong>
+        {config.live && <button disabled={starting} onClick={async()=>{
+          setStarting(true)
+          setNotice('Starting simulation…')
+          try {
+            const token=await idToken()
+            const res=await fetch(api+'/replay',{method:'POST',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000)})
+            setNotice(res.ok?'Simulated night started. Answer from either screen.':res.status===409?await res.text():'Could not start replay.')
+          } catch { setNotice('Could not reach AWS.') }
+          finally {setStarting(false); window.setTimeout(()=>setNotice(''),6000)}
+        }}>Run the night</button>}
+        {local && ['night','baseline','rising','critical'].map(s => <button key={s} onClick={async () => {
           try {
             if (!(await fetch(api + '/demo/' + s, {method:'POST'})).ok) throw Error()
           } catch { setError('Could not start simulation.') }
-        }}>{s}</button>)}
-      </section>}
+        }}>{s==='night'?'Run the night':s}</button>)}
+        <button aria-pressed={voice} onClick={()=>setVoice(!voice)}>Voice {voice?'on':'off'}</button>
+      </section>
+      {notice && <p role="status">{notice}</p>}
       {!local && !config.live && <p>Configure all three AWS settings to connect.</p>}
       {error && <p role="alert">{error}</p>}
-      {last ? <>
+      {last ? <><div className="night-grid">
+        {last.mode==='simulated' && last.status!=='Monitoring' && <NightRoom key={call?.timestamp || last.status}
+          stage={last.status} online={!!fresh} ack={ack} respond={respond} voice={voice}/>}
         <section className="raw-panel">
           <div className="raw-line"><strong>{last.mode} · device-001</strong>
             <span>{fresh ? 'Connected' : 'No recent signal'}</span></div>
@@ -103,6 +132,10 @@ export default function RawMonitor() {
           <small>Last reading · {last.timestamp.replace('T',' ').replace('Z',' UTC')}</small>
           <Trace rows={session} />
         </section>
+        </div>
+        <div className="evidence"><b>{local?'Local replay · AWS emulated':'AWS · authenticated history'}</b>
+          <span>{local?'Rule envelope':'IoT Core'} → Lambda → DynamoDB → API</span>
+          <span>Stored {clock({...last,timestamp:last.receivedAt})} UTC</span></div>
         <section className="raw-events">
           <h2>Recent events</h2>
           {last.mode === 'simulated' && <p>Simulated stages only. No calls or room actions.</p>}
