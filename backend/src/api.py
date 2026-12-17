@@ -22,7 +22,7 @@ import urllib.request
 from boto3.dynamodb.conditions import Key
 
 from common import OFFLINE_AFTER_S, events, house, log_event, now_ms, push_endpoint_ok
-from escalate import iot, iot_data, load
+from escalate import acknowledge, iot, iot_data, load
 
 ROOT_CA_URL = "https://www.amazontrust.com/repository/AmazonRootCA1.pem"
 _root_ca = None
@@ -42,19 +42,24 @@ def room_view(room_id: str, r: dict, me: str) -> dict:
     now = now_ms()
     last_seen = int(r.get("lastSeen", 0))
     state = r.get("state", "warming")
-    if not last_seen or now - last_seen > OFFLINE_AFTER_S * 1000:
+    silent = not last_seen or now - last_seen > OFFLINE_AFTER_S * 1000
+    # A device that goes silent mid-alarm keeps the room in its alarm state: silence is never good news.
+    if silent and not (state in ("act", "danger") and (r.get("escalation") or r.get("acted"))):
         state = "offline"
     ago = (now - last_seen) // 1000 if last_seen else None
     sleepers = list(r.get("sleepers", []))
     did = []
     if r.get("acted") and state in ("act", "danger"):
         first = sleepers[0] if sleepers else "Nobody"
-        did = DEVICE_DID + [{"label": f"{first} pressed “I’m awake”" if r.get("ackAt") else f"{first} has not pressed “I’m awake”",
-                             "status": "done" if r.get("ackAt") else "waiting"}]
+        awake = bool(r.get("awakeAt"))  # only the device's own button counts here, not "I'm going" from the app
+        did = DEVICE_DID + [{"label": f"{first} pressed “I’m awake”" if awake else f"{first} has not pressed “I’m awake”",
+                             "status": "done" if awake else "waiting"}]
     mins = r.get("minsToDanger")
     note = {"watch": f"Unsafe in about {int(mins)} min" if mins else "CO rising",
             "act": "Window opened, fan on, heater off", "danger": "Calling family now",
             "offline": "No data from the device. Not counted as safe."}.get(state, r.get("note", ""))
+    if silent and state in ("act", "danger"):
+        note = "The device went silent during the alarm. Go to the room."
     return {
         "id": room_id, "name": r.get("name", room_id), "sleepers": sleepers, "isYou": me in sleepers,
         "state": state, "ppm": None if state in ("offline", "fault", "warming") else float(r.get("ppm", 0)),
@@ -76,7 +81,8 @@ def get_house(house_id: str, me: str, admin: bool) -> dict:
         "tonightRisk": meta.get("tonightRisk", "low"),
         "outsideC": float(meta.get("outsideC", 0)),
         "rooms": [room_view(rid, r, me) for rid, r in rooms.items()],
-        "members": [{"name": m["sk"][7:], "home": bool(m.get("home")), "room": m.get("roomId")} for m in members],
+        "members": [{"name": m["sk"][7:], "home": bool(m.get("home")), "room": m.get("roomId"), "phone": m.get("phone", "")}
+                    for m in members],
         "me": me, "admin": admin, "pushKey": os.environ.get("VAPID_PUBLIC_KEY", ""),
     })
 
@@ -179,7 +185,7 @@ def handler(event, _context):
         return reply(403, {"message": "Only the family admin can do this"})
     if route == "POST /rooms/{roomId}/heater":
         shadow(house_id, room_id, {"heater": "on"})
-        log_event(house_id, room_id, "heater", f"{me} gave the heater its power back")
+        log_event(house_id, room_id, "heater", f"{me} asked the device to turn the heater back on")
         return reply(202, {"ok": True})
     if route == "POST /rooms":
         return add_room(house_id, me, body)
@@ -188,8 +194,7 @@ def handler(event, _context):
         log_event(house_id, room_id, "vent", f"{me} opened the window vent from the app")
         return reply(202, {"ok": True})
     if route == "POST /rooms/{roomId}/ack":
-        house.update_item(Key=key, UpdateExpression="SET ackAt = :t, ackBy = :m",
-                          ExpressionAttributeValues={":t": now_ms(), ":m": me})
+        acknowledge(house_id, room_id, me, "Calls stopped")
         log_event(house_id, room_id, "ack", f"{me} is going to the room")
         return reply(200, {"ok": True})
     if route == "POST /rooms/{roomId}/selftest":

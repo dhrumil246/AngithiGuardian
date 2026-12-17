@@ -24,13 +24,40 @@ function useRoute() {
     addEventListener('hashchange', on)
     return () => removeEventListener('hashchange', on)
   }, [])
+  // After the new screen renders, move focus to its heading so screen readers hear the page change.
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    const h = document.querySelector<HTMLElement>('main h2')
+    if (h) {
+      h.tabIndex = -1
+      h.focus({ preventScroll: true })
+    }
+  }, [hash])
   return hash.replace(/^#\/?/, '').split('/')
 }
 
+/** Re-renders every few seconds, for "not updated for" messages. */
+function useNow(ms: number) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), ms)
+    return () => clearInterval(t)
+  }, [ms])
+  return now
+}
+
 export default function App() {
-  const { load, reload, fetchHouse, runDemo, demoRunning, acknowledge, openVent, selfTest, runFan, heaterOn, setPresence, actionError } =
+  const { load, reload, fetchHouse, runDemo, demoRunning, acknowledge, openVent, selfTest, runFan, heaterOn, setPresence, actionError, lastOk } =
     useHouse()
   const [page, id, sub] = useRoute()
+  const now = useNow(5000)
+  // A failed poll keeps the last data on screen; past 15 s say so, so an old "safe" is never trusted.
+  const staleFor = config.live && load.status === 'ready' && lastOk ? Math.floor((now - lastOk) / 1000) : 0
+  const stale = staleFor > 15
 
   // A room entering danger takes over the screen once per episode.
   const lastDanger = useRef<string | null>(null)
@@ -81,7 +108,8 @@ export default function App() {
           onHeater={load.house.admin ? () => heaterOn(room.id) : undefined}
         />
       )
-    else if (page === 'alert' && room) body = <Emergency room={room} onGoing={() => acknowledge(room.id)} />
+    else if (page === 'alert' && room)
+      body = <Emergency room={room} members={load.house.members} me={load.house.me} onGoing={() => acknowledge(room.id)} />
     else if (page === 'states') body = <States />
     else if (page === 'alerts') body = <Alerts house={load.house} />
     else if (page === 'setup') body = <Setup admin={Boolean(load.house.admin)} onAdded={fetchHouse} />
@@ -107,14 +135,21 @@ export default function App() {
         </nav>
       </header>
       {danger && page !== 'alert' && (
-        <a className="alert-strip" href={`#/alert/${danger.id}`} role="alert">
-          Danger in {roomTitle(danger.name)}. Open the alert.
-        </a>
+        <div role="alert">
+          <a className="alert-strip" href={`#/alert/${danger.id}`}>
+            Danger in {roomTitle(danger.name)}. Open the alert.
+          </a>
+        </div>
       )}
       {actionError && (
         <p className="action-error" role="alert">{actionError}</p>
       )}
-      <main className="container">{body}</main>
+      {stale && (
+        <p className="stale" role="status">
+          Not updated for {staleFor < 120 ? `${staleFor} seconds` : `${Math.floor(staleFor / 60)} minutes`}. This view may be out of date; the devices keep protecting every room.
+        </p>
+      )}
+      <main className="container" data-stale={stale || undefined}>{body}</main>
       {!config.live && <p className="mode-note">Sample data. Set the API in web/.env.local to see your house.</p>}
     </>
   )

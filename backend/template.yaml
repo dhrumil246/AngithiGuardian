@@ -51,6 +51,7 @@ Globals:
     Timeout: 15
     MemorySize: 256
     CodeUri: src/
+    Tracing: Active
     Environment:
       Variables:
         READINGS_TABLE: !Ref ReadingsTable
@@ -104,6 +105,8 @@ Resources:
     Properties:
       UsernameAttributes: [email]
       AutoVerifiedAttributes: [email]
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true  # family logins are made by the admin; no public sign-up
       Schema:
         - { Name: name, AttributeDataType: String, Mutable: true, Required: true }
         - { Name: house, AttributeDataType: String, Mutable: true }
@@ -217,7 +220,9 @@ Resources:
           Type: IoTRule
           Properties:
             AwsIotSqlVersion: "2016-03-23"
-            Sql: "SELECT *, topic(2) AS deviceId FROM 'ag/+/telemetry'"
+            # Named fields only, and the device id from the topic (which the IoT policy pins to the device's own
+            # thing name), so a device can never claim to be another one through its payload.
+            Sql: "SELECT ppm, door, angithi, vent, fan, heater, battery, rssi, awake, fw, smoke, status, health, tested, topic(2) AS deviceId FROM 'ag/+/telemetry'"
 
   # ---------- escalation ----------
   EscalateFunction:
@@ -277,6 +282,7 @@ Resources:
     Type: AWS::Serverless::StateMachine
     Properties:
       Type: STANDARD
+      Tracing: { Enabled: true }
       Policies:
         - LambdaInvokePolicy: { FunctionName: !Ref EscalateFunction }
       DefinitionSubstitutions:
@@ -288,7 +294,9 @@ Resources:
           CallNext:
             Type: Task
             Resource: ${EscalateArn}
-            Parameters: { "action": "call", "houseId.$": "$.houseId", "roomId.$": "$.roomId", "index.$": "$.index", "startedAt.$": "$.startedAt" }
+            Parameters: { "action": "call", "houseId.$": "$.houseId", "roomId.$": "$.roomId", "index.$": "$.index", "round.$": "$.round", "startedAt.$": "$.startedAt" }
+            Retry: [{ ErrorEquals: [States.ALL], IntervalSeconds: 2, MaxAttempts: 3, BackoffRate: 2 }]
+            Catch: [{ ErrorEquals: [States.ALL], ResultPath: $.error, Next: GiveUp }]
             Next: Exhausted
           Exhausted:
             Type: Choice
@@ -301,12 +309,23 @@ Resources:
           CheckAck:
             Type: Task
             Resource: ${EscalateArn}
-            Parameters: { "action": "check", "houseId.$": "$.houseId", "roomId.$": "$.roomId", "index.$": "$.index", "startedAt.$": "$.startedAt" }
+            Parameters: { "action": "check", "houseId.$": "$.houseId", "roomId.$": "$.roomId", "index.$": "$.index", "round.$": "$.round", "startedAt.$": "$.startedAt" }
+            Retry: [{ ErrorEquals: [States.ALL], IntervalSeconds: 2, MaxAttempts: 3, BackoffRate: 2 }]
+            Catch: [{ ErrorEquals: [States.ALL], ResultPath: $.error, Next: GiveUp }]
             Next: Acknowledged
           Acknowledged:
             Type: Choice
             Choices: [{ Variable: $.done, BooleanEquals: true, Next: Done }]
             Default: CallNext
+          GiveUp:
+            Type: Task
+            Resource: ${EscalateArn}
+            Parameters: { "action": "giveup", "houseId.$": "$.houseId", "roomId.$": "$.roomId" }
+            Retry: [{ ErrorEquals: [States.ALL], IntervalSeconds: 2, MaxAttempts: 3, BackoffRate: 2 }]
+            Next: Failed
+          Failed:
+            Type: Fail
+            Error: CallingFailed
           Done:
             Type: Succeed
 

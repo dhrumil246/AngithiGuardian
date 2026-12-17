@@ -36,7 +36,11 @@ def offline(_event):
         if silent and r.get("lastSeen") and not r.get("offlineAlerted"):
             where = room_title(r.get("name", r["sk"][5:]))
             log_event(r["houseId"], r["sk"][5:], "offline", "Device stopped sending readings")
-            telegram(f"{where}: device offline for 10+ min. Check its power and Wi-Fi. It is not protecting the room right now.")
+            in_alarm = r.get("state") in ("act", "danger")
+            text = (f"{where}: the device went silent during an alarm. Go to the room now." if in_alarm else
+                    f"{where}: device offline for 10+ min. Check its power and Wi-Fi. It is not protecting the room right now.")
+            telegram(text, r["houseId"])
+            push(r["houseId"], "Device offline", text, f"/#/room/{r['sk'][5:]}")
             house.update_item(Key={"houseId": r["houseId"], "sk": r["sk"]},
                               UpdateExpression="SET offlineAlerted = :t", ExpressionAttributeValues={":t": True})
 
@@ -57,8 +61,8 @@ def morning(_event):
         where = room_title(r.get("name", r["sk"][5:]))
         line = f"{where}: no readings last night" if peak is None else f"{where}: highest CO {peak:.0f} ppm"
         by_house.setdefault(r["houseId"], []).append(line)
-    for lines in by_house.values():
-        telegram("सुप्रभात। रात की रिपोर्ट / Last night:\n" + "\n".join(lines))
+    for house_id, lines in by_house.items():
+        telegram("सुप्रभात। रात की रिपोर्ट / Last night:\n" + "\n".join(lines), house_id)
 
 
 def weather(_event):
@@ -81,7 +85,7 @@ def weather(_event):
             text = (f"Tonight goes down to {low}°C with little wind. Keep the angithi out of the bedroom, "
                     "or leave a window open a little. / आज रात बहुत ठंड है: अंगीठी कमरे से बाहर रखें या खिड़की थोड़ी खुली रखें।")
             push(meta["houseId"], "Cold, still night ahead", text, "/")
-            telegram(text)
+            telegram(text, meta["houseId"])
 
 
 def handler(event, _context):

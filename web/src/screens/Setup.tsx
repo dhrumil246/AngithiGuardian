@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { config } from '../config'
 
@@ -10,6 +10,17 @@ export function Setup({ admin, onAdded }: { admin: boolean; onAdded: () => void 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState<Done | null>(null)
+
+  // The device key exists only in this page: warn before leaving it, and free it afterwards.
+  useEffect(() => {
+    if (!done) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    addEventListener('beforeunload', warn)
+    return () => {
+      removeEventListener('beforeunload', warn)
+      URL.revokeObjectURL(done.url)
+    }
+  }, [done])
 
   if (!admin) {
     return (

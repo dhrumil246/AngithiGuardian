@@ -89,7 +89,7 @@ Test without hardware, from the IoT console's MQTT test client: publish the JSON
 
 Pressing 1 counts like "I'm going to the room" in the app: the calls stop and the alerts inbox shows who answered.
 
-Until then, and whenever a call fails, alerts go to Telegram: create a bot with @BotFather, send it a message, read your chat id from `https://api.telegram.org/bot<token>/getUpdates`, and redeploy with `TelegramToken` and `TelegramChatId`.
+Until then, and whenever a call fails, alerts go to Telegram: create a bot with @BotFather, send it a message, read your chat id from `https://api.telegram.org/bot<token>/getUpdates`, and redeploy with `TelegramToken` and `TelegramChatId`. With more than one house on the stack, give each house its own chat: set `telegramChatId` on its `meta` item, and that house's alerts go only there.
 
 ## Checks
 

@@ -19,8 +19,8 @@ function PhoneAlerts({ pushKey }: { pushKey?: string }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
-    pushEnabled().then(setOn)
-  }, [])
+    pushEnabled(pushKey).then(setOn)
+  }, [pushKey])
   if (!config.live || !pushKey) return <p className="muted">Phone alerts turn on once the backend has push keys.</p>
   if (on) return <p className="muted">Alerts are on for this phone.</p>
   return (
@@ -50,7 +50,18 @@ export function Alerts({ house }: { house: House }) {
   const [events, setEvents] = useState<HouseEvent[] | null>(config.live ? null : sampleEvents())
   const [error, setError] = useState('')
   useEffect(() => {
-    if (config.live) api.events().then(setEvents).catch(e => setError(e instanceof Error ? e.message : 'Could not load alerts'))
+    if (!config.live) return
+    const load = () =>
+      api
+        .events()
+        .then(list => {
+          setEvents(list)
+          setError('')
+        })
+        .catch(e => setError(e instanceof Error ? e.message : 'Could not load alerts'))
+    load()
+    const timer = setInterval(load, 10000)  // keep up during an incident
+    return () => clearInterval(timer)
   }, [])
   const name = (id: string) => roomTitle(house.rooms.find(r => r.id === id)?.name ?? id)
 

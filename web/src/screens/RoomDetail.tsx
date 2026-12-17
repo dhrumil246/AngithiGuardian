@@ -57,7 +57,7 @@ export function RoomDetail({ room, onOpenVent, onFan, onHeater }: { room: Room }
           </button>
         )}
         <a className="btn btn--ghost btn--wide" href={`#/room/${room.id}/health`}>
-          <Glyph kind={room.health.every(h => h.ok) ? 'safe' : 'check'} />
+          <Glyph kind={room.health.length > 0 && room.health.every(h => h.ok) ? 'safe' : 'check'} />
           Device health
         </a>
       </div>

@@ -55,6 +55,7 @@ export function useHouse() {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [demoRunning, setDemoRunning] = useState(false)
   const [actionError, setActionError] = useState('')
+  const [lastOk, setLastOk] = useState(0)
   const ack = useRef(false)
 
   const fetchHouse = useCallback(async () => {
@@ -65,6 +66,7 @@ export function useHouse() {
     }
     try {
       setLoad({ status: 'ready', house: await api.house() })
+      setLastOk(Date.now())
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) setLoad({ status: 'signedOut' })
       else if (e instanceof ApiError && (e.status === 403 || e.status === 404)) setLoad({ status: 'noHouse', message: e.message })
@@ -92,16 +94,21 @@ export function useHouse() {
     setLoad(l => (l.status === 'ready' ? { ...l, house: { ...l.house, rooms: l.house.rooms.map(r => (r.id === id ? fn(r) : r)) } } : l))
   }, [])
 
-  /** Live: send to the backend, then refresh. Sample: change the room locally. */
+  /** Live: send to the backend, then refresh. Sample: change the room locally. True when it went through. */
   const act = useCallback(
     async (live: () => Promise<unknown>, sample: () => void) => {
       setActionError('')
-      if (!config.live) return sample()
+      if (!config.live) {
+        sample()
+        return true
+      }
       try {
         await live()
         await fetchHouse()
+        return true
       } catch (e) {
         setActionError(e instanceof Error ? e.message : 'That did not go through. Try again.')
+        return false
       }
     },
     [fetchHouse],
@@ -139,5 +146,5 @@ export function useHouse() {
       () => setLoad(l => (l.status === 'ready' ? { ...l, house: { ...l.house, members: l.house.members.map(m => (m.name === name ? { ...m, home } : m)) } } : l)),
     )
 
-  return { load, reload, fetchHouse, runDemo, demoRunning, acknowledge, openVent, selfTest, runFan, heaterOn, setPresence, actionError }
+  return { load, reload, fetchHouse, runDemo, demoRunning, acknowledge, openVent, selfTest, runFan, heaterOn, setPresence, actionError, lastOk }
 }

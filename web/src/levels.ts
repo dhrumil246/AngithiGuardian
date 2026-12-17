@@ -80,11 +80,14 @@ export function houseSummary(rooms: Room[]): { state: RoomState; text: string } 
   const act = count('act')
   const watch = count('watch')
   const check = count('fault') + count('offline')
+  const unguarded = count('warming') + count('test')
   if (danger) return { state: 'danger', text: danger === 1 ? 'One room in danger' : `${word(danger)} rooms in danger` }
   if (act) return { state: 'act', text: 'The device is protecting a room' }
   const parts: string[] = []
   if (watch) parts.push(watch === 1 ? 'one room to watch' : `${word(watch)} rooms to watch`)
   if (check) parts.push(check === 1 ? 'one needs a check' : `${word(check)} need a check`)
+  // Warming up or self-testing is not protecting yet: never let the banner call that safe.
+  if (unguarded) parts.push(unguarded === 1 ? 'one is not protecting yet' : `${word(unguarded)} are not protecting yet`)
   if (parts.length) {
     const text = parts.join(', ')
     return { state: worst, text: text[0].toUpperCase() + text.slice(1) }

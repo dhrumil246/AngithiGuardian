@@ -13,6 +13,7 @@ One device per bedroom. It protects the room on its own, with or without Wi-Fi, 
 
 - **"I'm awake" button:** silences the alarm for 5 minutes and tells the family someone is up. It sounds again if CO is still high.
 - **Stepping down:** a lower level must hold for 2 minutes before the device steps down. The vent stays open until the air has been under 20 ppm for 5 minutes. The heater stays cut until the family admin turns it back on from the app (or the device restarts), and never while CO is at 70 ppm or more.
+- **Restarts:** a cut heater stays cut across a restart. During the 3-minute warm-up a reading of 70 ppm or more is still acted on, so a power blip in the middle of an alarm doesn't leave the room unguarded.
 - **Warm-up and faults:** for the first 3 minutes the sensor warms up (blue light). After that, no reading for 10 s is a fault: purple light and one chirp a minute, like a smoke alarm. A broken device never looks safe.
 - **From the cloud (device shadow):**
   - `vent` and `fan`: the app's buttons hold the vent open or the fan on for 10 minutes.

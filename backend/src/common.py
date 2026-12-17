@@ -85,9 +85,13 @@ def log_event(house_id: str, room_id: str, kind: str, detail: str) -> None:
     })
 
 
-def telegram(text: str) -> bool:
-    """Fallback alert channel. Returns False when not configured or on failure."""
+def telegram(text: str, house_id: str | None = None) -> bool:
+    """Fallback alert channel. Each house can set its own chat (telegramChatId on its meta item);
+    the stack-wide TELEGRAM_CHAT_ID is only for a single-family deploy. Returns False when not sent."""
     token, chat = os.environ.get("TELEGRAM_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+    if house_id:
+        meta = house.get_item(Key={"houseId": house_id, "sk": "meta"}).get("Item") or {}
+        chat = meta.get("telegramChatId") or chat
     if not token or not chat:
         return False
     body = json.dumps({"chat_id": chat, "text": text}).encode()
@@ -105,9 +109,14 @@ PUSH_HOSTS = ("fcm.googleapis.com", "updates.push.services.mozilla.com", ".push.
 
 
 def push_endpoint_ok(endpoint: str) -> bool:
-    u = urllib.parse.urlparse(endpoint)
+    # Refuse anything a different URL parser could read another way: userinfo, backslashes, ports, spaces.
+    if len(endpoint) > 1024 or any(c in endpoint for c in "@\\ \t\r\n") or not endpoint.isprintable():
+        return False
+    u = urllib.parse.urlsplit(endpoint)
     host = u.hostname or ""
-    return u.scheme == "https" and any(host == h or (h.startswith(".") and host.endswith(h)) for h in PUSH_HOSTS)
+    if u.scheme != "https" or u.port is not None or u.netloc != host:
+        return False
+    return any(host == h or (h.startswith(".") and host.endswith(h)) for h in PUSH_HOSTS)
 
 
 def push(house_id: str, title: str, body: str, url: str = "/") -> int:
@@ -117,9 +126,13 @@ def push(house_id: str, title: str, body: str, url: str = "/") -> int:
         return 0
     from pywebpush import WebPushException, webpush  # imported here so tests and other paths need no crypto libs
 
-    subs = house.query(KeyConditionExpression=Key("houseId").eq(house_id) & Key("sk").begins_with("push#"))["Items"]
+    items = house.query(KeyConditionExpression=Key("houseId").eq(house_id))["Items"]
+    members = {i["sk"][7:] for i in items if i["sk"].startswith("member#")}
     sent = 0
-    for s in subs:
+    for s in (i for i in items if i["sk"].startswith("push#")):
+        if s.get("member") not in members:  # removed from the house: stop alerting that phone
+            house.delete_item(Key={"houseId": house_id, "sk": s["sk"]})
+            continue
         try:
             webpush(json.loads(s["sub"]), json.dumps({"title": title, "body": body, "url": url}),
                     vapid_private_key=key, vapid_claims={"sub": os.environ["VAPID_SUBJECT"]},
@@ -130,6 +143,8 @@ def push(house_id: str, title: str, body: str, url: str = "/") -> int:
                 house.delete_item(Key={"houseId": house_id, "sk": s["sk"]})
             else:
                 print(json.dumps({"push_error": str(e)}))
+        except Exception as e:  # noqa: BLE001 a bad subscription or a slow push service must never stop an alarm
+            print(json.dumps({"push_error": repr(e)}))
     return sent
 
 

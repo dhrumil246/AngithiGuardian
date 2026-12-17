@@ -8,6 +8,7 @@
 #include <AudioOutputI2S.h>
 #include <ESP32Servo.h>
 #include <LittleFS.h>
+#include <Preferences.h>
 #include <PubSubClient.h>
 #include <WiFiClientSecure.h>
 #include <WiFiManager.h>
@@ -27,6 +28,7 @@ WiFiClientSecure net;
 PubSubClient mqtt(net);
 Servo vent;
 Adafruit_NeoPixel led(1, PIN_LED, NEO_GRB + NEO_KHZ800);
+Preferences prefs;  // survives a reboot: a cut heater stays cut
 AudioOutputI2S *out;
 AudioGeneratorMP3 *mp3;
 AudioFileSourceLittleFS *clip;
@@ -69,7 +71,9 @@ void readCo() {
   }
 }
 
-bool coReady(uint32_t now) { return now >= WARMUP_MS && lastFrame && now - lastFrame < CO_SILENT_MS; }
+bool warmedUp = false;  // latched once, so the millis() wrap every 49 days never looks like a fresh boot
+bool frameFresh(uint32_t now) { return lastFrame && now - lastFrame < CO_SILENT_MS; }
+bool coReady(uint32_t now) { return warmedUp && frameFresh(now); }
 
 // ---------- self-test: vent, fan, heater relay, speaker, then a button press
 
@@ -82,8 +86,8 @@ bool stepEntered = false, buttonSeen = false, testVent = false, testFan = false,
 
 const char *status(uint32_t now) {
   if (testStep >= 0) return "test";
-  if (now < WARMUP_MS) return "warming";
-  if (!coReady(now)) return "fault";
+  if (!warmedUp) return "warming";
+  if (!frameFresh(now)) return "fault";
   return nullptr;
 }
 
@@ -187,7 +191,7 @@ void sound(uint32_t now) {
   bool beep = false;
   if (s == SIREN) beep = (now / 400) % 2;
   else if (s == WAKE) beep = now % 3000 < 150;
-  else if (now >= WARMUP_MS && !coReady(now) && testStep < 0) beep = now % 60000 < 100;  // fault chirp once a minute
+  else if (warmedUp && !coReady(now) && testStep < 0) beep = now % 60000 < 100;  // fault chirp once a minute
   digitalWrite(PIN_BUZZER, beep && !mp3->isRunning());
 }
 
@@ -239,7 +243,8 @@ void publishTelemetry(uint32_t now) {
   JsonDocument d;
   bool ready = coReady(now);
   const char *st = status(now);
-  d["ppm"] = ready ? roundf(ppm * 10) / 10 : 0;
+  // While warming up the reading goes out too: the backend ignores a low one but always acts on a high one.
+  d["ppm"] = frameFresh(now) ? roundf(ppm * 10) / 10 : 0;
   if (st) d["status"] = st;
   d["door"] = doorClosed() ? "closed" : "open";
   d["angithi"] = angithiLit() ? "lit" : "off";
@@ -255,7 +260,7 @@ void publishTelemetry(uint32_t now) {
   if (justTested) d["tested"] = true;
 
   JsonArray h = d["health"].to<JsonArray>();
-  if (now < WARMUP_MS) item(h, "CO sensor (ZE07)", true, "Warming up", String((WARMUP_MS - now) / 1000) + " s left");
+  if (!warmedUp) item(h, "CO sensor (ZE07)", true, "Warming up", String((WARMUP_MS - millis()) / 1000) + " s left");
   else if (ready) item(h, "CO sensor (ZE07)", true, "Working", String(ppm, 1) + " ppm, a reading every second");
   else item(h, "CO sensor (ZE07)", false, "No data", "No reading for 10 s: check the wiring");
   bool mq2ok = mq2 > MQ2_FAULT_LOW && mq2 < MQ2_FAULT_HIGH;
@@ -280,7 +285,11 @@ void publishTelemetry(uint32_t now) {
 void onMessage(char *topic, byte *payload, unsigned int len) {
   JsonDocument d;
   if (deserializeJson(d, payload, len)) return;
-  bool boot = strstr(topic, "/get/accepted");
+  // Only the first shadow read after power-on holds commands from while the device was off. After a Wi-Fi
+  // blip the same read holds commands sent in the gap (a vent press, another room's alert): act on those.
+  static bool firstSync = true;
+  bool boot = strstr(topic, "/get/accepted") && firstSync;
+  if (strstr(topic, "/get/accepted")) firstSync = false;
   JsonObject s = boot ? d["state"]["desired"].as<JsonObject>() : d["state"].as<JsonObject>();  // delta carries the changed desired keys
   if (s.isNull()) return;
   JsonDocument reply;
@@ -307,10 +316,11 @@ void keepMqtt(uint32_t now) {
   if (!strlen(DEVICE_CERT) || WiFi.status() != WL_CONNECTED) return;
   if (mqtt.connected()) return void(mqtt.loop());
   static uint32_t lastTry = 0;
-  if (lastTry && now - lastTry < 5000) return;
-  lastTry = now;
-  // ponytail: TLS connect blocks a few seconds; the room was already made safe this loop, move to a task if it bites
-  if (!mqtt.connect(THING_NAME)) return;
+  if (lastTry && now - lastTry < 15000) return;
+  // ponytail: a failed connect still blocks up to ~5 s (timeouts set in setup); move MQTT to its own task if it bites
+  bool ok = mqtt.connect(THING_NAME);
+  lastTry = millis();  // measured after the attempt, so a slow failure can't make the loop retry back to back
+  if (!ok) return;
   mqtt.subscribe((SHADOW + "/update/delta").c_str());
   mqtt.subscribe((SHADOW + "/get/accepted").c_str());
   mqtt.publish((SHADOW + "/get").c_str(), "");
@@ -324,8 +334,10 @@ void setup() {
   Serial2.begin(9600, SERIAL_8N1, PIN_CO_RX, PIN_CO_TX);
   for (int pin : {PIN_DOOR, PIN_VENT_REED, PIN_BUTTON}) pinMode(pin, INPUT_PULLUP);
   for (int pin : {PIN_FAN, PIN_HEATER, PIN_BUZZER}) pinMode(pin, OUTPUT);
+  prefs.begin("ag");
+  room.heaterCut = prefs.getBool("heaterCut", false);
   setRelay(PIN_FAN, false);
-  setRelay(PIN_HEATER, true);
+  setRelay(PIN_HEATER, !room.heaterCut);
   vent.attach(PIN_SERVO);
   vent.write(SERVO_CLOSED);
   led.begin();
@@ -337,11 +349,13 @@ void setup() {
   out->SetGain(AUDIO_GAIN);
   mp3 = new AudioGeneratorMP3();
 
+  net.setHandshakeTimeout(5);
   net.setCACert(AWS_ROOT_CA);
   net.setCertificate(DEVICE_CERT);
   net.setPrivateKey(DEVICE_KEY);
   mqtt.setServer(MQTT_HOST, 8883);
   mqtt.setBufferSize(2048);
+  mqtt.setSocketTimeout(5);
   mqtt.setCallback(onMessage);
 
   // Non-blocking: with no saved network the setup page stays open while the room is still protected.
@@ -351,8 +365,11 @@ void setup() {
 
 void loop() {
   uint32_t now = millis();
+  if (!warmedUp && now >= WARMUP_MS) warmedUp = true;
   readCo();
-  if (coReady(now) && room.update(ppm, now)) {
+  // A warming sensor is trusted only for a high reading: a reboot mid-alarm must not leave the room unguarded.
+  bool trusted = coReady(now) || (frameFresh(now) && ppm >= ACT_PPM);
+  if (trusted && room.update(ppm, now)) {
     publishNow = true;
     if (room.level == WATCH) play("/watch.mp3");
   }
@@ -360,6 +377,8 @@ void loop() {
   readButton(now);
   runTest(now);
   applyOutputs(now);
+  static bool savedCut = room.heaterCut;
+  if (room.heaterCut != savedCut) prefs.putBool("heaterCut", savedCut = room.heaterCut);
   sound(now);
   showLed(now);
 

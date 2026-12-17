@@ -42,6 +42,7 @@ export interface Member {
   name: string
   home: boolean
   room?: string
+  phone?: string
 }
 
 export interface House {

@@ -35,7 +35,10 @@ export function Overview({ house, me, onPresence }: { house: House; me: string |
         <p className="muted">
           Tonight is a {house.tonightRisk} risk night, {house.outsideC}°C outside
         </p>
-        <a className="more" href="#/alerts">Alerts and calls</a>
+        <p className="more-links">
+          <a href="#/alerts">Alerts and calls</a>
+          <a href="#/states">What each room state means</a>
+        </p>
       </div>
 
       {house.rooms.length === 0 ? (

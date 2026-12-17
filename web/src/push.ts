@@ -8,10 +8,25 @@ function keyBytes(base64url: string) {
 
 export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 
-export async function pushEnabled() {
-  if (!pushSupported()) return false
+const sameKey = (a: ArrayBuffer | null, b: Uint8Array) => !!a && a.byteLength === b.length && new Uint8Array(a).every((x, i) => x === b[i])
+
+/** True when this phone gets alerts. Also re-sends the subscription (the server keys it by endpoint, so
+ * repeats are harmless) and drops one made with an old key, so "on" here means on at the server too. */
+export async function pushEnabled(publicKey?: string) {
+  if (!pushSupported() || !publicKey) return false
   const reg = await navigator.serviceWorker.getRegistration()
-  return Boolean(await reg?.pushManager.getSubscription())
+  const sub = await reg?.pushManager.getSubscription()
+  if (!sub) return false
+  if (!sameKey(sub.options.applicationServerKey, keyBytes(publicKey))) {
+    await sub.unsubscribe()
+    return false
+  }
+  try {
+    await api.push(sub.toJSON())
+    return true
+  } catch {
+    return false
+  }
 }
 
 export async function enablePush(publicKey: string) {
