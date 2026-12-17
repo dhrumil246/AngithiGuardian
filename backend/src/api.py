@@ -1,6 +1,7 @@
 """Dashboard API behind API Gateway (HTTP API, Cognito JWT authorizer).
 
-The caller's house and role come from their Cognito token (custom:house, custom:role), never from the request.
+The caller's house, member name and role come from admin-set Cognito attributes (custom:house, custom:member,
+custom:role) that users cannot change, never from the request.
   GET  /house                     the house, every room and member, in the shape web/src/types.ts expects
   POST /rooms/{roomId}/vent       open the room's window vent through its device shadow
   POST /rooms/{roomId}/ack        "I'm going to the room": stops further calls
@@ -73,9 +74,10 @@ def shadow(house_id: str, room_id: str, desired: dict) -> None:
 def handler(event, _context):
     claims = event["requestContext"]["authorizer"]["jwt"]["claims"]
     house_id = claims.get("custom:house")
-    me = claims.get("name") or claims.get("cognito:username", "Someone")
-    if not house_id:
-        return reply(403, {"message": "This account is not linked to a house"})
+    # Both attributes are admin-set and not writable by the user (see UserPoolClient.WriteAttributes).
+    me = claims.get("custom:member")
+    if not house_id or not me:
+        return reply(403, {"message": "This account is not linked to a house member"})
 
     route = event["routeKey"]
     room_id = (event.get("pathParameters") or {}).get("roomId", "")
@@ -99,7 +101,10 @@ def handler(event, _context):
         return reply(202, {"ok": True})
     if route == "POST /me/presence":
         home = bool(json.loads(event.get("body") or "{}").get("home"))
-        house.update_item(Key={"houseId": house_id, "sk": f"member#{me}"}, UpdateExpression="SET home = :h",
-                          ExpressionAttributeValues={":h": home})
+        try:
+            house.update_item(Key={"houseId": house_id, "sk": f"member#{me}"}, UpdateExpression="SET home = :h",
+                              ConditionExpression="attribute_exists(sk)", ExpressionAttributeValues={":h": home})
+        except house.meta.client.exceptions.ConditionalCheckFailedException:
+            return reply(404, {"message": "You are not a member of this house"})
         return reply(200, {"home": home})
     return reply(404, {"message": "Unknown route"})

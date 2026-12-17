@@ -43,10 +43,10 @@ python seed.py <HouseTableName> sharma "+91XXXXXXXXXX" "+91XXXXXXXXXX"
 
 ```bash
 aws cognito-idp admin-create-user --user-pool-id <UserPoolId> --username you@example.com \
-  --user-attributes Name=name,Value=Rahul Name=custom:house,Value=sharma Name=custom:role,Value=admin
+  --user-attributes Name=name,Value=Rahul Name=custom:house,Value=sharma Name=custom:member,Value=Rahul Name=custom:role,Value=admin
 ```
 
-The `name` must match the member's name in the house (`Rahul`) so the dashboard marks "(you)".
+`custom:member` must match the member's name in the house (`Rahul`). Only an admin can set it, so nobody can act as another family member.
 
 ## Register a room device
 

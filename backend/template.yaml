@@ -93,6 +93,7 @@ Resources:
         - { Name: name, AttributeDataType: String, Mutable: true, Required: true }
         - { Name: house, AttributeDataType: String, Mutable: true }
         - { Name: role, AttributeDataType: String, Mutable: true }
+        - { Name: member, AttributeDataType: String, Mutable: true }
 
   UserPoolClient:
     Type: AWS::Cognito::UserPoolClient
@@ -100,7 +101,8 @@ Resources:
       UserPoolId: !Ref UserPool
       GenerateSecret: false
       ExplicitAuthFlows: [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
-      ReadAttributes: [email, name, custom:house, custom:role]
+      ReadAttributes: [email, name, custom:house, custom:role, custom:member]
+      # custom:house, custom:member and custom:role are admin-set only: they decide what a user may see and do
       WriteAttributes: [email, name]
 
   # ---------- dashboard API ----------
