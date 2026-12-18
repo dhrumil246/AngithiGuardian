@@ -30,7 +30,11 @@ def main():
     parser.add_argument("port")
     parser.add_argument("--seconds", type=int, default=30)
     parser.add_argument("--aws", action="store_true", help="Only for a verified MQ-7 on GPIO 34")
+    parser.add_argument("--confirmed-gpio34", action="store_true",
+                        help="Confirm both the wire and running sketch use GPIO 34 with protected ADC input")
     args = parser.parse_args()
+    if args.aws and not args.confirmed_gpio34:
+        parser.error("Verify the sensor wiring, input voltage protection and sketch on GPIO 34 before using --confirmed-gpio34")
     if args.seconds < 1:
         parser.error("Use a positive duration")
     client = connect() if args.aws else None

@@ -2,6 +2,15 @@ from datetime import datetime, timezone
 
 from backend.raw.handler import validate
 from simulator.serial_bridge import hardware_message, parse_adc
+import pytest
+
+
+def test_unconfirmed_pin_blocks_cloud(monkeypatch):
+    from simulator.serial_bridge import main
+    monkeypatch.setattr("sys.argv", ["serial_bridge", "COM3", "--aws"])
+    with pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 2
 
 
 def test_both_sketches():

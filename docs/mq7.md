@@ -49,7 +49,7 @@ aws iot describe-endpoint --endpoint-type iot:Data-ATS --region ap-south-1 --que
 
 ## Contract and hardware
 
-For the existing Arduino sketch, install requirements-demo.txt and close Serial Monitor. Run `python -m simulator.serial_bridge COM3 --seconds 10` to inspect serial data. With the GPIO 34 wiring and voltage range verified, append `--aws` to publish over the laptop's certificate-authenticated MQTT connection. Replace COM3 with the detected port. The bridge uses UTC at serial receipt, keeps one sample per second and ignores the sketch's voltage estimate. Do not run another MQTT client with the same ID. Stop the bridge and wait at least 30 seconds before running a simulated scenario. No raw reading initiates a phone call.
+For the existing Arduino sketch, install requirements-demo.txt and close Serial Monitor. Run `python -m simulator.serial_bridge COM3 --seconds 10` to inspect serial data. With GPIO 34 verified in both the wiring and sketch and the input voltage protected, append `--aws --confirmed-gpio34` to publish over the laptop's certificate-authenticated MQTT connection. Replace COM3 with the detected port. The bridge uses UTC at serial receipt, keeps one sample per second and ignores the sketch's voltage estimate. Do not run another MQTT client with the same ID. Stop the bridge and wait at least 30 seconds before running a simulated scenario. No raw reading initiates a phone call.
 
 The telemetry topic is angithi/guardian/device-001/telemetry. Example simulated message
 
