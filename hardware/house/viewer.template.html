@@ -1,0 +1,15 @@
+﻿<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Angithi Guardian | Window motion</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e7e7de;color:#153b37;font:16px/1.4 system-ui;display:grid;height:100dvh;grid-template-rows:auto 1fr auto}
+header,footer{padding:16px 4vw;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #bccac1}h1{margin:0;font:normal clamp(24px,4vw,42px) Georgia}small{font:600 12px monospace;letter-spacing:.08em}
+main{position:relative;min-height:0;overflow:hidden}canvas{position:absolute;inset:0}
+nav{display:flex;gap:6px;flex-wrap:wrap}button{cursor:pointer;font:inherit;color:inherit;background:transparent;border:1px solid #72948e;border-radius:10px;padding:10px 14px}
+button[aria-pressed=true]{background:#ffd38d;color:#112e2a}button:hover{border-color:#c78034}
+footer{background:#103731;color:white}output{color:#ffd38d;font:26px monospace;margin-left:12px}
+p{margin:0;font-size:14px}footer p{width:100%;color:#cce4dc}
+</style><header><div><small>ANGITHI GUARDIAN / 300 × 200 × 100 MM</small><h1>Window motion study</h1></div><nav><button id="fit">Whole room</button><button id="detail">Window view</button></nav></header>
+<main></main><footer><nav><button data-level="0">Baseline</button><button data-level="1">Watch</button><button data-level="2">Act</button></nav><div><strong>Baseline</strong><output>0°</output></div>
+<p>Drag to orbit. Scroll to zoom. Act opens the flap. Watch holds it. Baseline closes it after 3 seconds. Illustrative wiring only. Offline simulation.</p></footer>
+<script>APP_SCRIPT</script></html>

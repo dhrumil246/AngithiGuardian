@@ -1,0 +1,207 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="Angithi">
+  <material name="ivory">
+    <color rgba="0.95 0.88 0.74 1" />
+  </material>
+  <material name="teal">
+    <color rgba="0.03 0.43 0.42 1" />
+  </material>
+  <link name="room">
+    <visual>
+      <origin xyz="-0.102500 0.097500 0.050000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.095000 0.005000 0.100000" />
+      </geometry>
+      <material name="ivory" />
+    </visual>
+    <collision>
+      <origin xyz="-0.102500 0.097500 0.050000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.095000 0.005000 0.100000" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="0.085500 0.097500 0.050000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.129000 0.005000 0.100000" />
+      </geometry>
+      <material name="ivory" />
+    </visual>
+    <collision>
+      <origin xyz="0.085500 0.097500 0.050000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.129000 0.005000 0.100000" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="-0.017000 0.097500 0.017000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.076000 0.005000 0.034000" />
+      </geometry>
+      <material name="ivory" />
+    </visual>
+    <collision>
+      <origin xyz="-0.017000 0.097500 0.017000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.076000 0.005000 0.034000" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="-0.017000 0.097500 0.092000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.076000 0.005000 0.016000" />
+      </geometry>
+      <material name="ivory" />
+    </visual>
+    <collision>
+      <origin xyz="-0.017000 0.097500 0.092000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.076000 0.005000 0.016000" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="0.147500 0.000000 0.050000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.005000 0.190000 0.100000" />
+      </geometry>
+      <material name="ivory" />
+    </visual>
+    <collision>
+      <origin xyz="0.147500 0.000000 0.050000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.005000 0.190000 0.100000" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="0.000000 -0.097500 0.050000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.300000 0.005000 0.100000" />
+      </geometry>
+      <material name="ivory" />
+    </visual>
+    <collision>
+      <origin xyz="0.000000 -0.097500 0.050000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.300000 0.005000 0.100000" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="-0.147500 -0.069000 0.050000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.005000 0.052000 0.100000" />
+      </geometry>
+      <material name="ivory" />
+    </visual>
+    <collision>
+      <origin xyz="-0.147500 -0.069000 0.050000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.005000 0.052000 0.100000" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="-0.147500 0.044000 0.050000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.005000 0.102000 0.100000" />
+      </geometry>
+      <material name="ivory" />
+    </visual>
+    <collision>
+      <origin xyz="-0.147500 0.044000 0.050000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.005000 0.102000 0.100000" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="-0.147500 -0.025000 0.062000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.005000 0.036000 0.076000" />
+      </geometry>
+      <material name="ivory" />
+    </visual>
+    <collision>
+      <origin xyz="-0.147500 -0.025000 0.062000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.005000 0.036000 0.076000" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="-0.052000 0.086000 0.033500" rpy="0 0 0" />
+      <geometry>
+        <box size="0.004000 0.004000 0.001000" />
+      </geometry>
+      <material name="teal" />
+    </visual>
+    <collision>
+      <origin xyz="-0.052000 0.086000 0.033500" rpy="0 0 0" />
+      <geometry>
+        <box size="0.004000 0.004000 0.001000" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="-0.060000 0.081000 0.002000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.042000 0.026000 0.004000" />
+      </geometry>
+      <material name="ivory" />
+    </visual>
+    <collision>
+      <origin xyz="-0.060000 0.081000 0.002000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.042000 0.026000 0.004000" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="-0.058000 0.086000 0.018500" rpy="0 0 0" />
+      <geometry>
+        <box size="0.023000 0.012200 0.029000" />
+      </geometry>
+      <material name="teal" />
+    </visual>
+    <collision>
+      <origin xyz="-0.058000 0.086000 0.018500" rpy="0 0 0" />
+      <geometry>
+        <box size="0.023000 0.012200 0.029000" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="shutter">
+    <visual>
+      <origin xyz="0.035000 0.000000 0.023000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.070000 0.002000 0.046000" />
+      </geometry>
+      <material name="teal" />
+    </visual>
+    <collision>
+      <origin xyz="0.035000 0.000000 0.023000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.070000 0.002000 0.046000" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="0.007000 0.000000 -0.001000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.014000 0.004000 0.002000" />
+      </geometry>
+      <material name="teal" />
+    </visual>
+    <collision>
+      <origin xyz="0.007000 0.000000 -0.001000" rpy="0 0 0" />
+      <geometry>
+        <box size="0.014000 0.004000 0.002000" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.035 0 0.023" />
+      <mass value="0.005" />
+      <inertia ixx="0.000000883" iyy="0.000002923" izz="0.000002043" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="window" type="revolute">
+    <parent link="room" />
+    <child link="shutter" />
+    <origin xyz="-0.052000 0.086000 0.036000" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="0" upper="1.5707963267948966" effort="0.1" velocity="1.57" />
+  </joint>
+</robot>
