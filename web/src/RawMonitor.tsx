@@ -10,6 +10,7 @@ type Reading = {
   rawAdc: number
   status: 'Baseline' | 'Watch' | 'Act' | 'Call' | 'Recovery' | 'Monitoring'
   acknowledgedAt?: string
+  awakeAt?: string
   receivedAt: string
   trend: string
   mode: 'hardware' | 'simulated'
@@ -82,12 +83,12 @@ export default function RawMonitor() {
   const fresh = last && !error && checked - Date.parse(last.timestamp) < 15000
   const session = rows.slice(rows.findLastIndex(r => r.mode !== last?.mode) + 1)
   const events = session.filter((r,i) => r.status !== session[i-1]?.status || r.trend !== session[i-1]?.trend)
-  const call = session.slice(session.findLastIndex(r => r.status !== 'Call') + 1)[0]
+  const call = session.slice(session.findLastIndex(r => r.status !== last?.status) + 1)[0]
   const ack = session.slice(session.findLastIndex(r => !['Recovery','Call'].includes(r.status))+1).find(r=>r.acknowledgedAt)?.acknowledgedAt
   async function respond() {
     const token = await idToken()
     if (!call || !fresh) throw Error()
-    const response = await fetch(api+'/acknowledge', {method:'POST',body:call.timestamp,
+    const response = await fetch(api+'/acknowledge', {method:'POST',body:(call.status==='Act'?'awake:':'')+call.timestamp,
       headers:token ? {Authorization:'Bearer '+token}:{},signal:AbortSignal.timeout(5000)})
     if (!response.ok) throw Error()
   }
@@ -121,7 +122,7 @@ export default function RawMonitor() {
       {error && <p role="alert">{error}</p>}
       {last ? <><div className="night-grid">
         {last.mode==='simulated' && last.status!=='Monitoring' && <NightRoom key={call?.timestamp || last.status}
-          stage={last.status} online={!!fresh} ack={ack} respond={respond} voice={voice}/>}
+          stage={last.status} online={!!fresh} awake={last.awakeAt} ack={ack} respond={respond} voice={voice}/>}
         <section className="raw-panel">
           <div className="raw-line"><strong>{last.mode} · device-001</strong>
             <span>{fresh ? 'Connected' : 'No recent signal'}</span></div>

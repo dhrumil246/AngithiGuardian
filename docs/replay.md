@@ -2,7 +2,7 @@
 
 1. Open the Amplify URL in two browsers. Use the demo Cognito account created by the deployment. The deployer can find the password locally in the ignored file `.local/demo-password`. Do not include credentials in the video, repository or submission.
 2. On one screen, enable Voice for the prerecorded Amazon Polly Hindi prompts. Choose **Run the night** once. The second screen updates automatically. Use one publisher at a time.
-3. Watch for yellow Watch and orange Act. The room is an illustration of the planned local outputs. The device firmware currently sends only raw samples and connection status.
+3. Watch for yellow Watch and orange Act. On builds with the occupant response feature, choose **I'm awake** during Act to skip the simulated family call, or leave it unanswered to continue to step 4. A phone response needs connectivity. Any signed-in demo viewer can press it, so it does not prove the occupant is safe. The room is an illustration of the planned local outputs. The device firmware currently sends only raw samples and connection status.
 4. On the second screen, choose **Press 1 to answer** during the red Call stage. Both screens should show the saved response. The contact names are fictional. The demo sends no real calls or SMS.
 5. Watch Recovery and then Baseline. After 15 seconds without a new sample the dashboard reports a missing signal. Wait 65 seconds between replay starts.
 

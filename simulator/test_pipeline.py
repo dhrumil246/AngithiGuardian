@@ -48,6 +48,27 @@ def test_hardware_never_escalates(sample):
     assert json.loads(history({}, None)["body"])[0]["status"] == "Monitoring"
 
 
+def test_occupant_response_suppresses_only_current_simulation(sample):
+    from backend.raw.handler import acknowledge
+    now = datetime.now(timezone.utc)
+    def send(stage, offset):
+        msg = reading(2000, stage, now - timedelta(seconds=offset))
+        assert ingest(envelope(msg), None) == "stored"
+        return msg["timestamp"]
+    first = send("Act", 6)
+    assert acknowledge({"body":first}, None)["statusCode"] == 409
+    assert acknowledge({"body":"awake:"+first}, None)["statusCode"] == 200
+    call = send("Call", 5)
+    row = json.loads(history({}, None)["body"])[-1]
+    assert row["status"] == "Act" and row["demoStage"] == "Call" and row["awakeAt"]
+    assert acknowledge({"body":call}, None)["statusCode"] == 409
+    send("Recovery", 4)
+    send("Baseline", 3)
+    send("Act", 2)
+    next_call = send("Call", 1)
+    assert acknowledge({"body":next_call}, None)["statusCode"] == 200
+
+
 def test_response(sample):
     from backend.raw.handler import acknowledge
     stamp = sample["timestamp"]

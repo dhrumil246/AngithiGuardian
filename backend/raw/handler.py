@@ -69,27 +69,51 @@ def ingest(event, context):
     return "stored"
 
 
+def timeline(db):
+    """Preserve the scripted sample, but suppress the simulated Call after an Act response."""
+    rows = list(reversed(recent(db)))
+    awake = None
+    previous = None
+    for row in rows:
+        stamp = datetime.strptime(row["timestamp"], FORMAT)
+        if (row["mode"] != "simulated" or row["status"] not in ("Act", "Call", "Recovery")
+                or previous is None or (stamp - previous).total_seconds() >= 15):
+            awake = None
+        previous = stamp
+        if row.get("awakeAt"):
+            awake = row["awakeAt"]
+        if awake:
+            row["awakeAt"] = awake
+            if row["status"] == "Call":
+                row["status"] = "Act"
+    return rows
+
+
 def history(event, context):
     return {"statusCode": 200, "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"},
-            "body": json.dumps(list(reversed(recent(table()))), default=int)}
+            "body": json.dumps(timeline(table()), default=int)}
 
 
 def acknowledge(event, context):
     """Record a simulated family response. No capability to alter hardware."""
     db = table()
-    rows = recent(db)
+    rows = timeline(db)[::-1]
+    body = event.get("body") or ""
+    occupant = body.startswith("awake:")
+    stage = "Act" if occupant else "Call"
+    field = "awakeAt" if occupant else "acknowledgedAt"
     incident = None
     for row in rows:
-        if row["mode"] != "simulated" or row["status"] != "Call":
+        if row["mode"] != "simulated" or row["status"] != stage or row["demoStage"] != stage:
             break
         incident = row["timestamp"]
-    if incident is None or event.get("body") != incident:
+    if incident is None or body != ("awake:" if occupant else "") + incident:
         return {"statusCode": 409, "body": "No matching simulation"}
     age = datetime.now(timezone.utc) - datetime.strptime(rows[0]["timestamp"], FORMAT).replace(tzinfo=timezone.utc)
     if age.total_seconds() >= 15:
         return {"statusCode": 409, "body": "Simulation expired"}
     db.update_item(Key={"deviceId": "device-001", "timestamp": incident},
-                   UpdateExpression="SET acknowledgedAt = if_not_exists(acknowledgedAt, :now)",
+                   UpdateExpression=f"SET {field} = if_not_exists({field}, :now)",
                    ConditionExpression="attribute_exists(deviceId)",
                    ExpressionAttributeValues={":now": datetime.now(timezone.utc).strftime(FORMAT)})
     return {"statusCode": 200, "body": "Simulated response recorded"}

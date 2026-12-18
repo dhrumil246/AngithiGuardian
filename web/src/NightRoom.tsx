@@ -52,8 +52,8 @@ function Bedroom({active, lit}: {active:boolean, lit:boolean}) {
   </svg>
 }
 
-export default function NightRoom({stage,ack,respond,online,voice}:{
-  stage:Stage, ack?:string, respond:()=>Promise<void>, online:boolean, voice:boolean
+export default function NightRoom({stage,ack,awake,respond,online,voice}:{
+  stage:Stage, ack?:string, awake?:string, respond:()=>Promise<void>, online:boolean, voice:boolean
 }) {
   const [failed,setFailed] = useState(false)
   const [busy,setBusy] = useState(false)
@@ -66,11 +66,11 @@ export default function NightRoom({stage,ack,respond,online,voice}:{
     return ()=>clearInterval(id)
   },[call,ack,online])
   useEffect(()=>{
-    if (!voice || !online || ack || !(call || stage==='Act')) return
+    if (!voice || !online || ack || awake || !(call || stage==='Act')) return
     const sound = new Audio(call ? '/call.mp3' : '/act.mp3')
     void sound.play().catch(()=>setFailed(true))
     return ()=>sound.pause()
-  },[stage,voice,online,call,ack])
+  },[stage,voice,online,call,ack,awake])
   const title = {Baseline:'A quiet night',Watch:'The signal is rising',Act:'Wake the room',Call:'Reach the family',Recovery:'The signal is falling'}[stage]
   return <section className="night">
     <div className="raw-line"><h2>{title}</h2><small>SIMULATED ROOM</small></div>
@@ -78,12 +78,13 @@ export default function NightRoom({stage,ack,respond,online,voice}:{
     <div className="outputs">{['Vent','Fan','Heater','Voice'].map((label,i)=><div key={label}>{label}
       <b>{!online?'—':(active?['Open','On','Off',stage==='Recovery'?'Quiet':'Alert']:['Closed','Off','On','Quiet'])[i]}</b></div>)}</div>
     <div className="family" aria-live="polite">
-      <div><b>{!online?'Replay paused':ack?'Family acknowledged':call?'Calling '+['Rahul','Meera','neighbour'][contact]:'Family response'}</b>
+      {awake ? <div><b>Occupant responded</b><p>{awake.slice(11,19)} UTC · Simulated call skipped</p></div> : <div><b>{!online?'Replay paused':ack?'Family acknowledged':call?'Calling '+['Rahul','Meera','neighbour'][contact]:stage==='Act'?'Are you awake?':'Family response'}</b>
       <p>{!online?'Showing the last stored sample.':ack?'Confirmed at '+ack.slice(11,19)+' UTC':call?'Simulated call · no phone dialled':stage==='Act'?'उठिए! कमरे से बाहर जाइए।':stage==='Recovery'?'Scripted recovery · no clearance implied':'Waiting for a simulated escalation.'}</p></div>
-      {call && online && !ack && <button disabled={busy} onClick={async()=>{
+      }
+      {(call || stage==='Act') && online && !ack && !awake && <button disabled={busy} onClick={async()=>{
         setBusy(true)
         try { await respond() } catch { setFailed(true) } finally { setBusy(false) }
-      }}>{failed?'Retry':'Press 1 to answer'}</button>}
+      }}>{failed?'Retry':call?'Press 1 to answer':"I'm awake"}</button>}
     </div>
   </section>
 }
