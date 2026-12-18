@@ -20,3 +20,10 @@
 - The filmed 49-sample run showed Watch, Act, Call, Recovery and Baseline. A separate mobile viewport answered the simulated Call at 17:30:54 UTC. DynamoDB stored the acknowledgement on the 17:30:42 UTC item. The browser flagged stale data after the run stopped.
 - The signed-in hosted replay control returned HTTP 202. A 390 px browser acknowledged a second Call at 17:35:27 UTC, then observed Recovery and Baseline. The two 49-sample runs and six individual samples accounted for 104 rows.
 - The demo export is 109.58 seconds with H.264 video and AAC audio. FFmpeg decoded it without errors. The Hindi prompts are Amazon Polly clips. No SMS, outbound calls, real gas or physical room actions were tested.
+
+## 18 December 2026 · Twilio trial
+
+- [x] The operator ran the standalone Voice test from a US Twilio number to their Indian mobile. The supplied terminal output showed queued, in-progress and completed. This confirms an answered connection and normal termination.
+- [ ] Confirm the operator heard the intended audio. This run used Twilio's sample text-to-speech template.
+- [ ] Test keypad input, verify a signed response and link it to an AWS incident. Keep call completion separate from family acknowledgement.
+- [ ] Verify custom Hindi playback and an AWS-triggered call. Neither was part of the standalone test.

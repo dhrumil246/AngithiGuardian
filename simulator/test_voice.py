@@ -25,6 +25,14 @@ def test_voice_verification():
     assert "no emergency" in client.calls.create.call_args.kwargs["twiml"]
 
 
+def test_keypad_sample():
+    client = Mock()
+    client.calls.create.return_value.status = "completed"
+    dial(client, "+12025550123", "+91" + "9" * 10, trial=True, keypad=True)
+    client.calls.create.assert_called_once()
+    assert client.calls.create.call_args.kwargs["url"].endswith("/voice_keyboard_input")
+
+
 def test_shared_trial_number():
     client = Mock()
     source, target = "+12025550123", "+91" + "9" * 10

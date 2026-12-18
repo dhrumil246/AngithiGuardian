@@ -12,6 +12,7 @@ from twilio.twiml.voice_response import VoiceResponse
 
 SETTINGS = Path(__file__).resolve().parents[1] / ".local" / "twilio-test.json"
 TRIAL_URL = "https://webhooks.twilio.com/v1/Voice/Template/voice_text_to_speech"
+KEYPAD_URL = "https://webhooks.twilio.com/v1/Voice/Template/voice_keyboard_input"
 
 
 def check(client, source, target, trial=False):
@@ -29,11 +30,11 @@ def check(client, source, target, trial=False):
         raise ValueError("Source found, but Voice capability is disabled or missing.")
 
 
-def test_call(client, source, target, trial=False):
+def test_call(client, source, target, trial=False, keypad=False):
     response = VoiceResponse()
     response.say("Angithi Guardian. This is a test call only. There is no emergency. Thank you.")
     response.hangup()
-    instructions = ({"url": TRIAL_URL} if trial else
+    instructions = ({"url": KEYPAD_URL if keypad else TRIAL_URL} if trial else
                     {"twiml": str(response), "timeout": 20, "time_limit": 30})
     call = client.calls.create(to=target, from_=source, **instructions)
     status = call.status
@@ -68,6 +69,7 @@ def main():
     if account.status != "active" or account.type not in ("Trial", "Full"):
         raise ValueError("Check the active account and trial status in Twilio Console.")
     trial = account.type == "Trial"
+    keypad = False
     print("Authenticated account type:", account.type)
     if trial:
         print(f"In Twilio Console > Try out Voice > Start a call, select verified mobile ending {target[-4:]}.")
@@ -78,12 +80,19 @@ def main():
             return
         if entered != "SAME":
             source = entered
-        print("Uses Twilio's trial text-to-speech sample. Twilio checks recipient and country eligibility.")
+        sample = input("Trial sample: 1 for speech, 2 for keypad, Enter to cancel: ").strip()
+        if sample not in ("1", "2"):
+            return
+        keypad = sample == "2"
+        if keypad:
+            print("Twilio keypad sample. Follow the spoken instructions. No AWS acknowledgement is recorded.")
+        else:
+            print("Twilio text-to-speech sample.")
     check(client, source, target, trial=trial)
     print(f"One test call from ...{source[-4:]} to +91...{target[-4:]}.")
     print("Uses trial minutes or billable usage. No other calls, SMS or retries.")
     if input("Type CALL for one consented test or press Enter to exit: ").strip() == "CALL":
-        test_call(client, source, target, trial=trial)
+        test_call(client, source, target, trial=trial, keypad=keypad)
     else:
         print("No call requested.")
 
