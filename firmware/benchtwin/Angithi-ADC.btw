@@ -1,0 +1,20 @@
+%BTW 1
+;; BenchTwin project file. Open it in BenchTwin (benchtwin.com): Share / Import, or drag it onto the bench.
+;; Holds the circuit, the code and the 3D models. Units: millimetres and degrees.
+
+@PROJECT name="Angithi Guardian - ADC rehearsal" app="3.81.06" saved="2026-12-18T05:16:02.517Z" bench="508x355.6" next=22
+@PART u19 esp32 x=-66 z=25 rot=0 label="ESP32 1"
+  +set power="usb"
+@PART u20 mq2 x=-13 z=-7 rot=0 label="Gas 1" sku="s-mq7-m"
+  +set gas=10
+@PART u21 res x=-38 z=1 rot=0 label="R1"
+  +set ohms=10000 lift=1
+@PART u22 res x=-60 z=1 rot=0 label="R2"
+  +set ohms=10000 lift=1
+@WIRE from="u20|VCC" to="u19|VIN" color="#d32f2f"
+@WIRE from="u20|GND" to="u19|GND" color="#222"
+@WIRE from="u20|AO" to="u21|B" color="#ef6c00"
+@WIRE from="u21|A" to="u22|B" color="#00897b"
+@WIRE from="u21|A" to="u19|D34" color="#00897b"
+@WIRE from="u22|A" to="u19|GND" color="#222"
+@END parts=4 wires=6 crc32=224B1BF1

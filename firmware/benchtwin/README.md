@@ -2,11 +2,13 @@
 
 Open [the interactive divider](rehearsal.html) locally to check the expected voltage before connecting virtual wires. It runs independently of BenchTwin. Select 4.7 V to match the screenshot.
 
-Export a copy before editing. The screenshot shows an MQ-2 model. Use it to exercise the ADC path only. Its response cannot establish how the physical MQ-7 behaves.
+Save any unsaved work first. Import [Angithi-ADC.btw](Angithi-ADC.btw) into BenchTwin. The export uses the mq2 model with catalog SKU s-mq7-m. Use it to exercise the ADC path only. Its response cannot establish how the physical MQ-7 behaves.
+
+Check for four parts and six wires. Verify each connection below before running. The original export left R1 unused, so the resistor terminal IDs A/B are provisional. If wires disappear or the import fails, [Angithi-layout.btw](Angithi-layout.btw) contains the same four parts with only the two original power wires. Add the four signal connections manually. Both projects use the separate sketch in step 2.
 
 ## Virtual connections
 
-Remove both direct signal wires, including the old AO-to-D34 jumper. A resistor placed beside an intact jumper is bypassed. Keep the virtual module's rated power and common ground. Leave DO and D5 unconnected. Use three separate breadboard strips A, B and C. Each strip must be a connected group of holes. Do not straddle the centre gap within a strip.
+The original connected export had AO on D4 and DO on D5. Both direct wires are removed in the copies. Keep the virtual power and common ground. Leave DO unconnected. A, B and C below mark electrical junctions, independent of the part terminal names. For a virtual breadboard use three separate connected strips.
 
 ~~~text
 Gas 1 AO ── A ──[10 kΩ]── B ──[10 kΩ]── C ── GND
