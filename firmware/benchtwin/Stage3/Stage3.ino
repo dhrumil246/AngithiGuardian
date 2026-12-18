@@ -36,11 +36,6 @@ void loop() {
   else if (raw >= 1750 && level == 0) level = 1;
   else if (raw < 950 && level == 2) level = 1;
 
-  const char *status = "BASELINE";
-  if (level == 1) status = "WATCH";
-  if (level == 2) status = "HIGH";
-  if (raw == 0 || raw == 4095) status = "CHECK ADC";
-
   // Common anode RGB: LOW lights a channel. No actuators or cloud.
   digitalWrite(25, level > 0 ? LOW : HIGH);
   digitalWrite(26, level < 2 ? LOW : HIGH);
@@ -54,7 +49,11 @@ void loop() {
   Serial.print("SIM | RAW: ");
   Serial.print(raw);
   Serial.print(" | ");
-  Serial.println(status);
+  // Print literals directly so BenchTwin never reassigns a const char pointer.
+  if (raw == 0 || raw == 4095) Serial.println("CHECK ADC");
+  else if (level == 2) Serial.println("HIGH");
+  else if (level == 1) Serial.println("WATCH");
+  else Serial.println("BASELINE");
   if (!oledReady) {
     delay(500);
     return;
@@ -65,7 +64,10 @@ void loop() {
   display.print("ANGITHI   SIMULATION");
   display.setTextSize(2);
   display.setCursor(0, 19);
-  display.print(status);
+  if (raw == 0 || raw == 4095) display.print("CHECK ADC");
+  else if (level == 2) display.print("HIGH");
+  else if (level == 1) display.print("WATCH");
+  else display.print("BASELINE");
   display.setTextSize(1);
   display.setCursor(0, 40);
   display.print("D34  RAW ");
