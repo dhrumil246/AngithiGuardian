@@ -9,14 +9,29 @@ def test_voice_verification():
     client = Mock()
     source = "+12025550123"
     target = "+91" + "9" * 10
-    client.incoming_phone_numbers.list.return_value = [Mock(capabilities={"voice": True})]
-    client.outgoing_caller_ids.list.return_value = []
-    with pytest.raises(ValueError):
+    client.incoming_phone_numbers.list.return_value = []
+    with pytest.raises(ValueError, match="Source missing"):
         check(client, source, target)
-    client.outgoing_caller_ids.list.return_value = [Mock(phone_number=target)]
+    number = Mock(phone_number=source, capabilities={"voice": False})
+    client.incoming_phone_numbers.list.return_value = [number]
+    with pytest.raises(ValueError, match="Source found"):
+        check(client, source, target)
+    number.capabilities = {"Voice": True}
     check(client, source, target)
     client.calls.create.assert_not_called()
     client.calls.create.return_value.status = "completed"
     dial(client, source, target)
     client.calls.create.assert_called_once()
     assert "no emergency" in client.calls.create.call_args.kwargs["twiml"]
+
+
+def test_shared_trial_number():
+    client = Mock()
+    source, target = "+12025550123", "+91" + "9" * 10
+    check(client, source, target, trial=True)
+    client.incoming_phone_numbers.list.assert_not_called()
+    client.calls.create.assert_not_called()
+    client.calls.create.return_value.status = "completed"
+    dial(client, source, target, trial=True)
+    client.calls.create.assert_called_once_with(
+        to=target, from_=source, url="https://webhooks.twilio.com/v1/Voice/Template/voice_text_to_speech")
