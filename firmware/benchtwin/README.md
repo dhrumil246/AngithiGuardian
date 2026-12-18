@@ -6,7 +6,7 @@ Save any unsaved work first. Import [Angithi-ADC.btw](Angithi-ADC.btw) into Benc
 
 BenchTwin 3.81.06 saved resistor terminals as 1 and 2. The original four wires include AO to R1 pin 2 and R1 pin 1 to R2 pin 2. The two additions connect R1 pin 1 to D34 and R2 pin 1 to common GND. If the simulator drops a connection, check these junctions before running. Load the separate sketch in step 2.
 
-After import, export the project again as roundtrip.btw. Run `python divider.py roundtrip.btw` in this folder to check the saved connections and both 10 k? values. This cannot verify the simulator's electrical behavior. To rebuild from the original four-wire export, run `python divider.py resistor.btw --build repaired.btw` with a fresh output filename.
+After import, export the project again as roundtrip.btw. Run `python divider.py roundtrip.btw` in this folder to check the saved connections and both 10 kΩ values. This cannot verify the simulator's electrical behavior. To rebuild from the original four-wire export, run `python divider.py resistor.btw --build repaired.btw` with a fresh output filename.
 
 ## Virtual connections
 
