@@ -47,10 +47,36 @@ def test_call(client, source, target, trial=False, keypad=False):
     print("Check Twilio Voice logs for the final result. No retry will be made.")
 
 
+def inspect_last(client, source, target):
+    calls = client.calls.list(to=target, from_=source, limit=1)
+    if not calls:
+        print("No matching call. Check the Voice From number in Twilio Console.")
+        return
+    call = calls[0]
+    print("Last matching call:", call.start_time, call.status)
+    if call.end_time and time.time() - call.end_time.timestamp() < 900:
+        print("Events can take 15 minutes after hangup. Check again later if unavailable.")
+    events = client.calls(call.sid).events.list(limit=30)
+    requests = [event.request or {} for event in events]
+    if not any(str(req.get("url", "")).split("?")[0] == KEYPAD_URL for req in requests):
+        print("Keypad template not visible in these events. Result inconclusive.")
+        return
+    one = any(str((req.get("parameters") or {}).get("digits", "")) == "1" for req in requests)
+    upgrade = any("upgrade" in str((event.response or {}).get("response_body", "")).lower()
+                  for event in events)
+    print("Digit 1 in request parameters:", "confirmed" if one else "not visible")
+    print("Upgrade wording in a response:", "present" if upgrade else "not visible")
+    print("This trial template has no Angithi Guardian acknowledgement callback.")
+
+
 def main():
     if not sys.stdin.isatty():
         raise SystemExit("Run from an interactive terminal.")
-    print("Angithi Guardian | Twilio trial check")
+    inspect_only = sys.argv[1:] == ["--inspect"]
+    if sys.argv[1:] and not inspect_only:
+        raise SystemExit("Usage: python -m simulator.voice_check [--inspect]")
+    print("Angithi Guardian | Read-only Twilio log check. No calls." if inspect_only
+          else "Angithi Guardian | Twilio trial check")
     print("Use live credentials from console.twilio.com. Both entries are hidden.")
     if SETTINGS.exists():
         data = json.loads(SETTINGS.read_text(encoding="utf-8-sig"))
@@ -65,6 +91,9 @@ def main():
     if not token:
         raise ValueError("Missing token.")
     client = Client(sid, token)
+    if inspect_only:
+        inspect_last(client, source, target)
+        return
     account = client.api.accounts(sid).fetch()
     if account.status != "active" or account.type not in ("Trial", "Full"):
         raise ValueError("Check the active account and trial status in Twilio Console.")
@@ -84,8 +113,9 @@ def main():
         if sample not in ("1", "2"):
             return
         keypad = sample == "2"
+        print("If the trial announcement asks for any key, press one digit and wait for the next prompt.")
         if keypad:
-            print("Twilio keypad sample. Follow the spoken instructions. No AWS acknowledgement is recorded.")
+            print("For the second prompt, enter the requested digits separately. No AWS acknowledgement is recorded.")
         else:
             print("Twilio text-to-speech sample.")
     check(client, source, target, trial=trial)

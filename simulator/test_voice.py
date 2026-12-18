@@ -3,6 +3,20 @@ from unittest.mock import Mock
 import pytest
 
 from simulator.voice_check import check, test_call as dial
+from simulator.voice_check import inspect_last, KEYPAD_URL
+
+
+def test_inspect_only(capsys):
+    client = Mock()
+    client.calls.list.return_value = [Mock(start_time=None, end_time=None, status="completed")]
+    client.calls.return_value.events.list.return_value = [
+        Mock(request={"url": KEYPAD_URL}, response={}),
+        Mock(request={"parameters":{"digits":"1","private":"secret"}},
+             response={"response_body":"Upgrade your account"})]
+    inspect_last(client, "source", "target")
+    out = capsys.readouterr().out
+    assert "confirmed" in out and "present" in out and "secret" not in out
+    client.calls.create.assert_not_called()
 
 
 def test_voice_verification():

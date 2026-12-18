@@ -24,6 +24,8 @@
 ## 18 December 2026 · Twilio trial
 
 - [x] The operator ran the standalone Voice test from a US Twilio number to their Indian mobile. The supplied terminal output showed queued, in-progress and completed. This confirms an answered connection and normal termination.
-- [ ] Confirm the operator heard the intended audio. This run used Twilio's sample text-to-speech template.
-- [ ] Test keypad input, verify a signed response and link it to an AWS incident. Keep call completion separate from family acknowledgement.
+- [x] The operator personally answered and heard the Twilio trial announcement.
+- [ ] Confirm playback after the announcement. The first call used Twilio's sample text-to-speech template.
+- [x] The operator heard the trial keypad menu, pressed 1, heard an upgrade prompt and the call ended. The Twilio sample had no AWS callback.
+- [ ] Independently verify digit receipt, validate a signed callback and link it to an AWS incident. Keep call completion separate from family acknowledgement.
 - [ ] Verify custom Hindi playback and an AWS-triggered call. Neither was part of the standalone test.
