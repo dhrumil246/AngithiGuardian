@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Angithi Guardian • Bench preview</title>
+<style>
+*{box-sizing:border-box}body{background:#131517;color:#f5f2e9;font:16px/1.5 system-ui;margin:0;display:grid;min-height:100svh;place-items:center}
+main{width:min(92%,650px);padding:32px 0}h1{font:normal clamp(34px,6vw,56px) Georgia;margin:5px 0 20px}
+small{color:#a3c5c9;letter-spacing:.13em}section{border:1px solid #44515b;background:#222b32;border-radius:24px;padding:6%}
+canvas{width:100%;image-rendering:pixelated;display:block;border:9px solid #101316;box-shadow:0 0 0 1px #424952;border-radius:7px}
+header,footer,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,footer{justify-content:space-between}
+header{margin-bottom:18px}i{display:inline-block;width:14px;height:14px;background:currentColor;box-shadow:0 0 14px currentColor;border-radius:50%}
+button{background:transparent;border:1px solid #56616a;color:inherit;font:inherit;cursor:pointer;border-radius:12px;padding:9px 12px;flex:1}
+button[aria-pressed=true]{background:#d6ebe8;color:#111}nav{margin:22px 0 14px}footer button{flex:none}
+p,output{color:#bfc7ca;font-size:.9rem}
+</style>
+<main>
+<small>OFFLINE REHEARSAL · 128 × 64</small>
+<h1>Angithi Guardian</h1>
+<section><header><span>OLED preview</span><i aria-label="RGB indicator"></i></header>
+<canvas width="128" height="64" aria-label="Simulated OLED"></canvas></section>
+<nav></nav><footer><output></output><button id="auto">Restart cycle</button></footer>
+<p>Pick a stage to hold it. This browser preview approximates the display and LED colours. No hardware, network or phone calls.</p>
+</main>
+<script>
+const stages=[['READY','Room at rest','#52ec85',5],['WATCH','Signal rising','#ffdb50',5],['ACT','Wake the room','#ff812d',9],['CALL','Family alert','#ff3a41',14],['RESET','End of drill','#55aaff',5]]
+const ctx=document.querySelector('canvas').getContext('2d')
+let state=0,run=true,start=performance.now()
+function select(n,cycle=false){
+ state=n;run=cycle;start=performance.now()
+ document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',i===n))
+ document.querySelector('i').style.color=stages[n][2]
+ document.querySelector('output').textContent=cycle?'Cycling · '+stages[n][3]+' seconds':'Holding · '+stages[n][0]
+}
+stages.forEach(([name],i)=>{
+ const b=document.createElement('button');b.textContent=name;b.onclick=()=>select(i);document.querySelector('nav').append(b)
+})
+document.querySelector('#auto').onclick=()=>select(0,true)
+function line(x,y,a,b){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(a,b);ctx.stroke()}
+function frame(now){
+ let t=(now-start)/1000
+ if(run&&t>=stages[state][3]){select((state+1)%5,true);t=0}
+ ctx.fillStyle='#021016';ctx.fillRect(0,0,128,64)
+ ctx.fillStyle=ctx.strokeStyle='#c1f7ff'
+ ctx.font='bold 9px monospace';ctx.fillText('ANGITHI',1,9);ctx.fillText('SIM DEMO',81,9);ctx.fillRect(0,11,128,1)
+ ctx.fillText(stages[state][1],1,49);ctx.font='bold 18px monospace';ctx.fillText(stages[state][0],1,34)
+ line(86,28,104,16);line(104,16,122,28);ctx.strokeRect(89.5,28.5,30,21)
+ if(state===1){for(let i=0;i<23;i++)ctx.fillRect(92+i,46-Math.floor(i/2)-i%3,1,1);ctx.fillRect(113,33,2+Math.floor(t*3)%2,2)}
+ else if(state===2||state===3){
+ for(let i=0;i<4;i++){const a=t*2*Math.PI/1.2+i*Math.PI/2;line(104,39,104+8*Math.cos(a),39+8*Math.sin(a))}
+ if(state===3&&t%1<.5)for(const i of [-1,0,1])line(122,39+i*4,127,39+i*7)
+ }else{ctx.strokeRect(98.5,33.5,12,11);line(104,33,104,45);line(98,39,111,39)}
+ if(run){ctx.strokeRect(.5,56.5,127,6);ctx.fillRect(2,58,Math.floor(124*t/stages[state][3]),3)}
+ else{ctx.font='8px monospace';ctx.fillText('HOLD',1,63)}
+ requestAnimationFrame(frame)
+}
+select(0,true);requestAnimationFrame(frame)
+</script></html>
