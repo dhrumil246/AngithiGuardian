@@ -1,0 +1,73 @@
+%BTW 1
+;; BenchTwin project file. Open it in BenchTwin (benchtwin.com): Share / Import, or drag it onto the bench.
+;; Holds the circuit, the code and the 3D models. Units: millimetres and degrees.
+
+@PROJECT name="Angithi Guardian - RGB diagnostic" app="3.81.06" saved="2026-12-18T05:32:17.070Z" bench="508x355.6" next=29
+@PART u19 esp32 x=-66 z=25 rot=0 label="ESP32 1"
+  +set power="usb"
+@PART u20 mq2 x=-8 z=-11 rot=0 label="Gas 1" sku="s-mq7-m"
+  +set gas=10
+@PART u21 res x=-38 z=1 rot=0 label="R1"
+  +set ohms=10000 lift=1
+@PART u22 res x=-60 z=1 rot=0 label="R2"
+  +set ohms=10000 lift=1
+@PART u23 oled x=-75 z=-31 rot=2 label="OLED 1"
+@PART u24 rgb-led-3mm-ca x=-29 z=-33 rot=0 label="OUT 1"
+  +set lift=7.5
+@PART u25 res x=11 z=-33 rot=0 label="R3"
+  +set ohms=330
+@PART u26 buz-active-9mm-5v x=-9 z=-43 rot=0 label="Buzzer 1"
+@PART u27 servo x=-48 z=-48 rot=0 label="Servo 1"
+@PART u28 res x=11 z=-22 rot=0 label="R4"
+  +set ohms=330
+@PART u29 res x=11 z=-11 rot=0 label="R5"
+  +set ohms=330
+@WIRE from="u20|VCC" to="u19|VIN" color="#d32f2f"
+@WIRE from="u20|GND" to="u19|GND"
+@WIRE from="u20|AO" to="u21|2"
+@WIRE from="u21|1" to="u22|2"
+@WIRE from="u21|1" to="u19|D34" color="#00897b"
+@WIRE from="u22|1" to="u19|GND"
+@WIRE from="u23|VCC" to="u19|3V3"
+@WIRE from="u23|GND" to="u19|GND2"
+@WIRE from="u19|D21" to="u23|SDA"
+@WIRE from="u23|SCL" to="u19|D22"
+@WIRE from="u19|D25" to="u25|2" color="#d32f2f"
+@WIRE from="u25|1" to="u24|R" color="#d32f2f"
+@WIRE from="u19|D26" to="u28|2" color="#00897b"
+@WIRE from="u28|1" to="u24|G" color="#00897b"
+@WIRE from="u19|D27" to="u29|2" color="#1565c0"
+@WIRE from="u29|1" to="u24|B" color="#1565c0"
+@WIRE from="u24|COM" to="u19|3V3" color="#d32f2f"
+@CODE lang=arduino lines=30
+| // BenchTwin isolated common-anode RGB test. No OLED or sensor dependencies.
+| void setup() {
+|   Serial.begin(115200);
+|   pinMode(25, OUTPUT);
+|   pinMode(26, OUTPUT);
+|   pinMode(27, OUTPUT);
+|   digitalWrite(25, HIGH);
+|   digitalWrite(26, HIGH);
+|   digitalWrite(27, HIGH);
+| }
+| 
+| void loop() {
+|   Serial.println("RED   | D25 LOW");
+|   digitalWrite(25, LOW);
+|   delay(2000);
+|   digitalWrite(25, HIGH);
+| 
+|   Serial.println("GREEN | D26 LOW");
+|   digitalWrite(26, LOW);
+|   delay(2000);
+|   digitalWrite(26, HIGH);
+| 
+|   Serial.println("BLUE  | D27 LOW");
+|   digitalWrite(27, LOW);
+|   delay(2000);
+|   digitalWrite(27, HIGH);
+| 
+|   Serial.println("OFF   | all HIGH");
+|   delay(2000);
+| }
+@END parts=11 wires=17 crc32=BA543B90
