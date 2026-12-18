@@ -2,9 +2,11 @@
 
 Open [the interactive divider](rehearsal.html) locally to check the expected voltage before connecting virtual wires. It runs independently of BenchTwin. Select 4.7 V to match the screenshot.
 
-Save any unsaved work first. Import [Angithi-ADC.btw](Angithi-ADC.btw) into BenchTwin. The export uses the mq2 model with catalog SKU s-mq7-m. Use it to exercise the ADC path only. Its response cannot establish how the physical MQ-7 behaves.
+Save any unsaved work first. Import [Angithi-ADC.btw](Angithi-ADC.btw) into BenchTwin. Check for four parts and six wires. The sensor has catalog SKU s-mq7-m and model mq2. Use it only to exercise the ADC path. Its response cannot establish how a physical MQ-7 behaves.
 
-Check for four parts and six wires. Verify each connection below before running. The original export left R1 unused, so the resistor terminal IDs A/B are provisional. If wires disappear or the import fails, [Angithi-layout.btw](Angithi-layout.btw) contains the same four parts with only the two original power wires. Add the four signal connections manually. Both projects use the separate sketch in step 2.
+BenchTwin 3.81.06 saved resistor terminals as 1 and 2. The original four wires include AO to R1 pin 2 and R1 pin 1 to R2 pin 2. The two additions connect R1 pin 1 to D34 and R2 pin 1 to common GND. If the simulator drops a connection, check these junctions before running. Load the separate sketch in step 2.
+
+After import, export the project again as roundtrip.btw. Run `python divider.py roundtrip.btw` in this folder to check the saved connections and both 10 k? values. This cannot verify the simulator's electrical behavior. To rebuild from the original four-wire export, run `python divider.py resistor.btw --build repaired.btw` with a fresh output filename.
 
 ## Virtual connections
 
