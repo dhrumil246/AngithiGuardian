@@ -77,4 +77,3 @@ void loop() {
   display.display();
   delay(500);
 }
-
