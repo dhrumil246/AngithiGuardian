@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Angithi Guardian | Divider rehearsal</title>
+<style>
+*{box-sizing:border-box}
+body{background:#10191d;color:#f4f2e8;margin:auto;padding:clamp(16px,5vw,52px);max-width:880px;font:16px/1.5 system-ui}
+small{color:#87ded2;font:600 13px monospace;letter-spacing:.1em}
+h1{font:normal clamp(34px,6vw,54px) Georgia;margin:12px 0}
+p{color:#d3dee1}
+section{background:#19282f;border:1px solid #39505a;border-radius:20px;padding:clamp(14px,4vw,32px)}
+svg{width:100%;display:block;margin-bottom:18px;fill:currentColor;font:18px monospace}
+path{stroke:currentColor;stroke-width:3;fill:none}
+label{display:flex;justify-content:space-between;align-items:center}
+output{font:600 24px monospace;color:#ffc36d}
+input{width:100%;margin:16px 0 20px;accent-color:#ffc36d;cursor:pointer}
+nav{display:flex;flex-wrap:wrap;gap:10px}
+button{padding:12px 16px;flex:auto;border:1px solid #59717b;border-radius:10px;font:inherit;background:transparent;color:inherit;cursor:pointer}
+button:hover,button:focus-visible{background:#304550}
+@media(max-width:560px){svg{font-size:21px}nav{display:grid;grid-template-columns:1fr 1fr}button{padding:12px 8px}}
+</style>
+<main>
+<small>ANGITHI GUARDIAN / SIMULATION ONLY</small>
+<h1>Trace the sensor signal</h1>
+<p>Move the virtual MQ-2 output and watch the voltage at the ESP32 input. Two equal resistors halve the signal.</p>
+<section>
+<svg viewBox="0 0 520 254" role="img" aria-label="AO through 10 kiloohms to D34, then another 10 kiloohms from D34 to common ground. DO left open.">
+<rect x="1" y="8" width="116" height="140" rx="12" fill="#293e48"/>
+<text x="18" y="40">MQ-2</text><text x="77" y="82">AO</text><text x="77" y="126">DO</text>
+<path d="M117 120h12" /><text x="137" y="126" fill="#d3dee1">open</text>
+<g color="#ffc36d"><path d="M117 76H164l5 -9 10 18 10 -18 10 18 10 -18 5 9H270"/>
+<text x="158" y="49" fill="currentColor">10 kΩ</text></g>
+<rect x="401" y="8" width="118" height="140" rx="12" fill="#293e48"/>
+<text x="418" y="40">ESP32</text><text x="418" y="82">D34</text>
+<g color="#87ded2"><path d="M401 76H270V114l-9 5 18 10 -18 10 18 10 -18 10 9 5V206"/>
+<circle cx="270" cy="76" r="6" fill="currentColor"/>
+<text x="292" y="59" id="mid" fill="currentColor">2.35 V</text></g>
+<text x="295" y="146">10 kΩ</text>
+<path d="M241 206h58m-49 8h40m-31 8h22"/><text x="270" y="247" text-anchor="middle">Common GND</text>
+</svg>
+<label for="ao">Virtual AO <output for="ao" id="volts">4.70 V</output></label>
+<input type="range" id="ao" min="0" max="5" step=".01" value="4.7">
+<nav aria-label="Test voltages">
+<button value="0">Zero</button><button value="1">1 V</button>
+<button value="4.7">4.7 V</button><button value="5">5 V</button>
+</nav>
+<p aria-live="polite" id="result"></p>
+</section>
+<p>Signal path only. Power wiring is omitted. This ideal calculation cannot verify a real circuit, sensor calibration or CO levels. No hardware or AWS connection.</p>
+</main>
+<script>
+const input = document.getElementById('ao');
+function update(){
+  const ao = Number(input.value);
+  const midpoint = (ao / 2).toFixed(3) + ' V';
+  document.getElementById('volts').textContent = ao.toFixed(2) + ' V';
+  document.getElementById('mid').textContent = midpoint;
+  document.getElementById('result').textContent = 'Expected D34 reading with the divider is ' + midpoint + '.';
+}
+input.oninput = update;
+document.querySelectorAll('button').forEach(button => {
+  button.onclick = () => { input.value = button.value; update(); };
+});
+update();
+</script>
+</html>
