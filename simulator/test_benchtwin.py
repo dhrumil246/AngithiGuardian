@@ -38,3 +38,20 @@ def test_sim_labels():
 def test_invalid_replay(bad):
     with pytest.raises(ValueError):
         stages(bad)
+
+
+def test_window_project_preserves_core_and_embeds_servo_sketch():
+    body, footer = (ROOT / "Angithi-Window.btw").read_bytes().split(b"@END ")
+    assert footer.strip() == f"parts=6 wires=13 crc32={zlib.crc32(body):08X}".encode()
+    circuit, code = body.decode().split("@CODE lang=arduino lines=")
+    assert circuit.count("@PART ") == 6 and circuit.count("@WIRE ") == 13
+    core = (ROOT / "Angithi-Core.btw").read_text()
+    for line in core.splitlines():
+        if line.startswith(("@WIRE ", "@PART ")):
+            assert line in circuit
+    assert '@PART u27 servo ' in circuit
+    assert 'to="u19|D18"' in circuit
+    count, *lines = code.splitlines()
+    assert int(count) == len(lines)
+    assert [line[2:] for line in lines] == (ROOT / "Window/Window.ino").read_text().splitlines()
+    assert stages("SIM VENT | OPEN 90\nSIM | RAW: 2327 | ACT") == [(2327, "Act")]
