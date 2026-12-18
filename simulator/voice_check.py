@@ -3,6 +3,7 @@ import json
 import re
 import sys
 import time
+from datetime import datetime, timezone, timedelta
 from getpass import getpass
 from pathlib import Path
 
@@ -47,6 +48,15 @@ def test_call(client, source, target, trial=False, keypad=False):
     print("Check Twilio Voice logs for the final result. No retry will be made.")
 
 
+def _fields(value):
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return {}
+    return value if isinstance(value, dict) else {}
+
+
 def inspect_last(client, source, target):
     calls = client.calls.list(to=target, from_=source, limit=1)
     if not calls:
@@ -54,15 +64,32 @@ def inspect_last(client, source, target):
         return
     call = calls[0]
     print("Last matching call:", call.start_time, call.status)
-    if call.end_time and time.time() - call.end_time.timestamp() < 900:
-        print("Events can take 15 minutes after hangup. Check again later if unavailable.")
-    events = client.calls(call.sid).events.list(limit=30)
-    requests = [event.request or {} for event in events]
-    if not any(str(req.get("url", "")).split("?")[0] == KEYPAD_URL for req in requests):
+    if call.status != "completed":
+        print("The latest call is not marked completed. No events requested.")
+        return
+    if call.end_time:
+        ready = call.end_time + timedelta(minutes=15, seconds=5)
+        remaining = (ready - datetime.now(timezone.utc)).total_seconds()
+        if remaining > 0:
+            print("Twilio's 15-minute delay is still active. Checking automatically at",
+                  ready.astimezone().strftime("%H:%M:%S %Z"), flush=True)
+            time.sleep(remaining)
+    try:
+        events = client.calls(call.sid).events.list(limit=30)
+    except TwilioRestException:
+        raise
+    except Exception as exc:
+        sys.exit(f"Call Events lookup failed ({type(exc).__name__}). Open this call in Twilio Console > Request Inspector.")
+    if not events:
+        print("Twilio returned no events. Digit receipt is inconclusive. Check the call's Request Inspector.")
+        return
+    requests = [_fields(event.request) for event in events]
+    if not any(KEYPAD_URL in (str(req.get("url", "")).split("?")[0], _fields(req.get("parameters")).get("url"))
+               for req in requests):
         print("Keypad template not visible in these events. Result inconclusive.")
         return
-    one = any(str((req.get("parameters") or {}).get("digits", "")) == "1" for req in requests)
-    upgrade = any("upgrade" in str((event.response or {}).get("response_body", "")).lower()
+    one = any(str(_fields(req.get("parameters")).get("digits", "")) == "1" for req in requests)
+    upgrade = any("upgrade" in str(_fields(event.response).get("response_body", "")).lower()
                   for event in events)
     print("Digit 1 in request parameters:", "confirmed" if one else "not visible")
     print("Upgrade wording in a response:", "present" if upgrade else "not visible")
@@ -134,5 +161,7 @@ if __name__ == "__main__":
         sys.exit(f"Twilio error {exc.code}, HTTP {exc.status}. Check the Twilio Console logs.")
     except ValueError as exc:
         sys.exit(str(exc))
-    except (Exception, KeyboardInterrupt):
-        sys.exit("Stopped. Check Twilio Voice logs before trying again.")
+    except KeyboardInterrupt:
+        sys.exit("Cancelled.")
+    except Exception as exc:
+        sys.exit(f"Twilio utility failed ({type(exc).__name__}). Check Voice logs before retrying.")

@@ -1,4 +1,9 @@
-from unittest.mock import Mock
+import json
+from datetime import datetime, timezone
+from unittest.mock import Mock, patch
+
+from twilio.http.response import Response
+from twilio.rest import Client
 
 import pytest
 
@@ -17,6 +22,32 @@ def test_inspect_only(capsys):
     out = capsys.readouterr().out
     assert "confirmed" in out and "present" in out and "secret" not in out
     client.calls.create.assert_not_called()
+
+
+def test_wait_before_reading_events(capsys):
+    client = Mock()
+    client.calls.list.return_value = [Mock(start_time=None, end_time=datetime.now(timezone.utc),
+                                           status="completed")]
+    client.calls.return_value.events.list.return_value = []
+    with patch("simulator.voice_check.time.sleep") as wait:
+        inspect_last(client, "source", "target")
+    assert 900 < wait.call_args.args[0] <= 905
+    assert "no events" in capsys.readouterr().out
+    client.calls.create.assert_not_called()
+
+
+def test_read_only_sdk_path(capsys):
+    client = Client("AC" + "0"*32, "fake")
+    calls = {"calls":[{"sid":"CA"+"0"*32, "status":"completed",
+                       "end_time":"Tue, 11 Aug 2020 17:44:08 +0000"}]}
+    events = {"events":[{"request":{"url":KEYPAD_URL, "parameters":None}},
+                        {"request":{"parameters":{"digits":"1"}}, "response":None}]}
+    with patch.object(client.http_client, "request", side_effect=[
+            Response(200,json.dumps(body)) for body in (calls,events)]) as http:
+        inspect_last(client, "source", "target")
+    assert "confirmed" in capsys.readouterr().out
+    assert http.call_count == 2
+    assert all(c.args[0] == "GET" for c in http.call_args_list)
 
 
 def test_voice_verification():
