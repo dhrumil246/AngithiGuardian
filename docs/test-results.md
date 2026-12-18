@@ -7,7 +7,7 @@
 - [x] Firmware compilation
 - [x] Live AWS round trip
 - [x] ESP32 serial and USB bridge to the hosted dashboard
-- [ ] Direct ESP32 Wi-Fi/MQTT test
+- [x] Direct ESP32 Wi-Fi/MQTT test
 
 ## 17 December 2026 · Windows
 
@@ -29,3 +29,12 @@
 - [x] The operator heard the trial keypad menu, pressed 1, heard an upgrade prompt and the call ended. The Twilio sample had no AWS callback.
 - [ ] Independently verify digit receipt, validate a signed callback and link it to an AWS incident. Keep call completion separate from family acknowledgement.
 - [ ] Verify custom Hindi playback and an AWS-triggered call. Neither was part of the standalone test.
+
+## 18 December 2026 | GPIO34 and Amplify
+
+- The USB bridge discarded queued serial data and accepted fresh samples at the one-second sketch cadence. A separate laptop MQTT reconnect test received a broker acknowledgement after an interrupted connection.
+- Amplify frontend deployment succeeded. From 15:35:28 through 15:35:39 UTC, all eight hardware samples from two USB bridge sessions matched the authenticated history. The mobile dashboard showed the lower-limit warning on both sessions.
+- All eight values were zero. The reported divider output was 80 mV. These observations establish transport and display behavior only. The MQ-7 response and CO concentration remain unverified.
+- Mobile fixtures covered hardware counts 0, 3, 4, 1300 and 4095 plus simulated zero. The hardware warning covers counts 0 through 3 and 4095. The lower band reflects observed bench noise during a Wi-Fi outage, without inferring a CO level.
+- Direct Wi-Fi passed after local configuration and operator-confirmed upload. An initial MQTT timeout recovered automatically. With the USB publisher stopped, two observer runs matched six and seven new samples respectively through 15:45:00 and 15:45:29 UTC. Both runs reported raw ADC 0. The second screenshot showed Connected and Check signal together. This test used a powered ESP32 and no laptop MQTT publisher.
+- The firmware sends non-retained online and offline events because the deployment allows ordinary publishes only. AWS permissions remained unchanged.

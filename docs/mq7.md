@@ -57,10 +57,28 @@ The telemetry topic is angithi/guardian/device-001/telemetry. Example simulated 
 {"deviceId":"device-001","timestamp":"2026-12-17T12:00:00Z","sensor":"xcluma-mq7","rawAdc":1834,"adcResolution":12,"analogPin":34,"readingType":"raw_adc","mode":"simulated","demoStage":"Baseline"}
 ```
 
-Hardware uses mode hardware and omits demoStage. The authenticated POST /acknowledge route accepts the first timestamp of the active Call as a plain text body. POST /replay starts a fixed simulation with a 65-second lock. The simulator scripts stages independently of ADC magnitude. The trend compares with the preceding stored sample of the same mode within 15 seconds. Late arrivals do not recompute earlier results. The dashboard shows the latest contiguous mode within 120 samples. Connected means a sample arrived with a timestamp less than 15 seconds old. The firmware also publishes retained online/offline status on angithi/guardian/device-001/status. The /commands and /events suffixes are reserved.
+Hardware uses mode hardware and omits demoStage. The authenticated POST /acknowledge route accepts the first timestamp of the active Call as a plain text body. POST /replay starts a fixed simulation with a 65-second lock. The simulator scripts stages independently of ADC magnitude. The trend compares with the preceding stored sample of the same mode within 15 seconds. Late arrivals do not recompute earlier results. The dashboard shows the latest contiguous mode within 120 samples. Connected means a sample arrived with a timestamp less than 15 seconds old. The firmware also publishes online/offline status without retention on angithi/guardian/device-001/status. The /commands and /events suffixes are reserved.
 
 Confirmed inventory is an ESP32, breadboard, jumper wires and Xcluma four-pin MQ-7. AO was previously tested on GPIO 34. DO is unused. Confirm the reported GCC ground marking, VIN supply and safe AO voltage range before reconnecting. The module heater cycle and calibration remain unverified. Never generate gas for testing. This prototype cannot replace a certified alarm.
 
 Use PlatformIO in firmware/mq7 only. The esp32dev target is an assumed generic board until verified. Run `pio run` for serial-only firmware. After confirming the board and wiring, use `pio run -t upload` and `pio device monitor -b 115200`. Expect elapsed milliseconds and 12-bit raw ADC every second. For cloud mode copy include/secrets.example.h to ignored include/secrets.h, fill in Wi-Fi, endpoint hostname and PEM blocks, then rebuild. Keep compiled images private. Networking uses a separate task with retries up to 30 seconds. Unsynchronized and stale samples are dropped. Verify continued serial output during a Wi-Fi outage and fresh timestamps after recovery.
 
 Codex assisted with the MQ-7 profile, tests and documentation.
+
+## Direct Wi-Fi demo
+
+From the repository root with PlatformIO and the simulator dependencies installed, run
+`python -m simulator.setup_wifi` for a compile check with dummy credentials.
+For a verified classic ESP32 with a protected GPIO34 input, stop the USB bridge
+and MQTT simulators, then run `python -m simulator.setup_wifi --port COM3`
+with the correct port. Use a private 2.4 GHz test network. The tool uses the existing
+device certificate, key, CA and endpoint in .local. Enter the password in the
+terminal. Type FLASH only to replace the sketch. The temporary build is removed
+on normal exit. The board retains the credentials in flash. Keep the board private
+and erase it before sharing. Revoke its certificate if the device is lost.
+
+Run `python -m simulator.check_hardware --seconds 90` to verify five new hardware
+timestamps through the authenticated API and compare the latest value to the mobile
+dashboard. This observer never connects to MQTT. A USB bridge publishes the same
+message format, so keep it stopped when verifying direct Wi-Fi. Disconnect the board
+before running a simulated replay. The prototype reports raw ADC counts only.

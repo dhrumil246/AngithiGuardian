@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
 from backend.raw.handler import validate
-from simulator.serial_bridge import hardware_message, parse_adc
+from simulator.serial_bridge import hardware_message, parse_adc, live_samples
 import pytest
 
 
@@ -26,3 +26,17 @@ def test_hardware_contract():
     msg = hardware_message(1008, now)
     validate(msg, now)
     assert msg["mode"] == "hardware" and "demoStage" not in msg
+
+
+def test_buffered_burst_and_resume():
+    class Port:
+        def reset_input_buffer(self):
+            self.frames = iter([(0, 30), (.01, 30), (.02, 30), (1, 0), (2, 1), (6, 2), (7, 3)])
+            self.now = 0
+
+        def read_until(self, size):
+            self.now, raw = next(self.frames)
+            return f"Raw ADC: {raw}".encode()
+
+    port = Port()
+    assert list(live_samples(port, 7, lambda: port.now)) == [0, 1, 3]

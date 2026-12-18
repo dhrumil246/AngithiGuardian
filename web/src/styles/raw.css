@@ -2,6 +2,8 @@
 .raw-view[data-stage="Watch"] { --signal: #ffda59; }
 .raw-view[data-stage="Act"] { --signal: #ffa059; }
 .raw-view[data-stage="Call"] { --signal: #ff6964; }
+.raw-warning { margin: 14px 0; padding: 14px 16px; background: #38291e; color: #ffe6c6; border-left: 3px solid #ffb367; border-radius: 6px; line-height: 1.45; }
+.raw-warning p { font-size: .93rem; margin: 6px 0 0; }
 .raw-line, .raw-controls { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap }
 .raw-note, .raw-events p, .raw-view small { color:var(--color-muted); font-size:.85rem }
 .raw-note { margin:10px 0 24px }

@@ -80,6 +80,9 @@ export default function RawMonitor() {
   }, [login])
 
   const last = rows.at(-1)
+  // The bench traces varied from 0 to 3 counts at the ADC floor.
+  const lowSignal = last?.mode === 'hardware' && last.rawAdc <= 3
+  const endpoint = lowSignal || (last?.mode === 'hardware' && last.rawAdc === 4095)
   const fresh = last && !error && checked - Date.parse(last.timestamp) < 15000
   const session = rows.slice(rows.findLastIndex(r => r.mode !== last?.mode) + 1)
   const events = session.filter((r,i) => r.status !== session[i-1]?.status || r.trend !== session[i-1]?.trend)
@@ -128,8 +131,15 @@ export default function RawMonitor() {
             <span>{fresh ? 'Connected' : 'No recent signal'}</span></div>
           <div className="raw-line raw-value">
             <div>Raw MQ-7 ADC<b>{last.rawAdc}</b></div>
-            <div><em>{last.status}</em>{last.trend}</div>
+            <div><em>{endpoint ? 'Check signal' : last.status}</em>{last.trend}</div>
           </div>
+          {endpoint && <div className="raw-warning" role="status">
+            <b>{lowSignal ? 'Near the lower limit' : 'At the upper limit'}</b>
+            <p>{lowSignal
+              ? 'The signal may be below the ADC range. A zero reading does not mean zero CO.'
+              : 'The ADC may be saturated. The input could exceed the measurable range.'}</p>
+            <p>Check sensor power, wiring and the divider voltage.</p>
+          </div>}
           <small>Last reading · {last.timestamp.replace('T',' ').replace('Z',' UTC')}</small>
           <Trace rows={session} />
         </section>

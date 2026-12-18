@@ -1,4 +1,5 @@
 """Publish only the built dashboard. Keep account credentials off the site."""
+import argparse
 import io
 import json
 import time
@@ -10,18 +11,26 @@ import boto3
 
 from simulator.deploy import REGION, STACK, CONFIG, deploy
 
+parser = argparse.ArgumentParser()
+parser.add_argument("--frontend-only", action="store_true", help="Update the existing demo branch without changing the backend")
+args = parser.parse_args()
 session = boto3.Session(profile_name="angithi", region_name=REGION)
 amplify = session.client("amplify")
 state = CONFIG / "hosting.json"
 if not state.exists():
+    if args.frontend_only:
+        parser.error("No existing Amplify deployment configured")
     app = amplify.create_app(name=STACK, platform="WEB", tags={"Project":"AngithiGuardianMQ7"})["app"]
     state.write_text(json.dumps({"appId":app["appId"],"origin":"https://demo."+app["defaultDomain"]}))
 host = json.loads(state.read_text())
 branch = dict(appId=host["appId"], branchName="demo")
-if not amplify.list_branches(appId=host["appId"])["branches"]:
+if args.frontend_only:
+    amplify.get_branch(**branch)
+elif not amplify.list_branches(appId=host["appId"])["branches"]:
     amplify.create_branch(**branch, stage="DEVELOPMENT", enableAutoBuild=False)
 print("Origin",host["origin"],flush=True)
-deploy(session,host["origin"])
+if not args.frontend_only:
+    deploy(session,host["origin"])
 folder = Path("web/dist")
 assert (folder/"index.html").exists()
 zipdata = io.BytesIO()

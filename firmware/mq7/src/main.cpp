@@ -35,18 +35,23 @@ void network(void*) {
     int state = WiFi.status();
     if (last != state) {
       Serial.printf("Wi-Fi status %d\n", state);
+      if (state == WL_NO_SSID_AVAIL) Serial.println("Network not found. Check the 2.4 GHz hotspot name.");
+      if (state == WL_CONNECTED) Serial.println("Wi-Fi joined. Waiting for UTC and AWS IoT.");
       last = state;
     }
     if (state != WL_CONNECTED || time(nullptr) < 1700000000 || !mqtt.connected()) {
       if (state != WL_CONNECTED) WiFi.reconnect();
       else if (time(nullptr) >= 1700000000 &&
-               mqtt.connect("AngithiGuardian_ESP32", STATUS_TOPIC, 1, true,
+               // The device policy permits ordinary publishes only, including the will.
+               mqtt.connect("AngithiGuardian_ESP32", STATUS_TOPIC, 1, false,
                             "{\"mode\":\"hardware\",\"state\":\"offline\"}")) {
-        mqtt.publish(STATUS_TOPIC, "{\"mode\":\"hardware\",\"state\":\"online\"}", true);
+        mqtt.publish(STATUS_TOPIC, "{\"mode\":\"hardware\",\"state\":\"online\"}", false);
         Serial.println("MQTT connected");
         retry = 1000;
         continue;
       }
+      if (state == WL_CONNECTED && time(nullptr) >= 1700000000)
+        Serial.printf("MQTT connection failed (%d)\n", mqtt.state());
       delay(retry);
       retry = min(30000U, retry * 2);
       continue;

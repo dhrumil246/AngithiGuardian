@@ -25,6 +25,21 @@ def hardware_message(raw, now):
                 readingType="raw_adc", mode="hardware")
 
 
+def live_samples(port, end, clock=monotonic):
+    """Ignore queued USB bursts and require the sketch's one-second cadence."""
+    port.reset_input_buffer()
+    previous = None
+    while clock() < end:
+        raw = parse_adc(port.read_until(size=128))
+        if raw is None:
+            continue
+        now = clock()
+        gap = now - previous if previous is not None else 0
+        previous = now
+        if .75 <= gap <= 1.4:
+            yield raw
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("port")
@@ -40,13 +55,15 @@ def main():
     client = connect() if args.aws else None
     sent = 0
     try:
-        with serial.Serial(args.port, 115200, timeout=.4) as port:
+        port = serial.Serial(None, 115200, timeout=.4)
+        port.port = args.port
+        port.dtr = False
+        port.rts = False
+        port.open()
+        with port:
             end = monotonic() + args.seconds
             previous = None
-            while monotonic() < end:
-                raw = parse_adc(port.read_until(size=128))
-                if raw is None:
-                    continue
+            for raw in live_samples(port, end):
                 msg = hardware_message(raw, datetime.now(timezone.utc))
                 if msg["timestamp"] == previous:
                     continue
