@@ -2,3 +2,4 @@
 *.glb binary
 *.stl binary
 Preview.html -diff
+*.pdf binary
