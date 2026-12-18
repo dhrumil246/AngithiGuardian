@@ -6,3 +6,4 @@ awscrt
 aws-sam-translator
 playwright>=1.60,<2
 pyserial>=3.5,<4
+twilio>=9,<10
