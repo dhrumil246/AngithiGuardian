@@ -13,8 +13,11 @@ FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def validate(data, now):
+    expected = FIXED
+    if isinstance(data, dict) and data.get("mode") == "hardware" and data.get("sensor") == "mq2":
+        expected = dict(FIXED, sensor="mq2")
     if not isinstance(data, dict) or any(type(data.get(k)) is not type(v) or data[k] != v
-                                         for k, v in FIXED.items()):
+                                         for k, v in expected.items()):
         raise ValueError("metadata")
     fields = set(FIXED) | {"rawAdc", "timestamp", "mode"}
     if data.get("mode") == "simulated":
@@ -54,7 +57,7 @@ def ingest(event, context):
     db = table()
     previous = recent(db, data["timestamp"])
     trend = "Pending"
-    if previous and previous[0]["mode"] == data["mode"]:
+    if previous and previous[0]["mode"] == data["mode"] and previous[0]["sensor"] == data["sensor"]:
         prior = previous[0]
         gap = datetime.strptime(data["timestamp"], FORMAT) - datetime.strptime(prior["timestamp"], FORMAT)
         if gap.total_seconds() <= 15:

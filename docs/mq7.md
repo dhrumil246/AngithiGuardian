@@ -82,3 +82,19 @@ timestamps through the authenticated API and compare the latest value to the mob
 dashboard. This observer never connects to MQTT. A USB bridge publishes the same
 message format, so keep it stopped when verifying direct Wi-Fi. Disconnect the board
 before running a simulated replay. The prototype reports raw ADC counts only.
+
+## MQ-2 diagnostic build and OLED
+
+Run `python -m simulator.setup_wifi --mq2 --port COM3` for the MQ-2 test module
+on the same protected GPIO34 input. Omit --mq2 when returning to the MQ-7.
+The sensor type is selected at build time. The board cannot identify an analog
+module automatically. Older records captured during the first MQ-2 swap still
+carry the previous MQ-7 label. Exclude them from sensor comparisons.
+
+The sketch probes SDA21 and SCK22 at addresses 0x3C and 0x3D during startup.
+It assumes an SSD1306 128x64 display. An I2C acknowledgement alone cannot
+establish the controller model or prove visible output. A missing display
+leaves USB sampling and MQTT running. Send a single question mark over serial
+at 115200 baud for display and MQTT status. No servo output is enabled.
+The AWS indication reflects the MQTT client, with end-to-end delivery checked
+separately via `python -m simulator.check_hardware --sensor mq2`.

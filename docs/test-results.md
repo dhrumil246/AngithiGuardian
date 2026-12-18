@@ -38,3 +38,9 @@
 - Mobile fixtures covered hardware counts 0, 3, 4, 1300 and 4095 plus simulated zero. The hardware warning covers counts 0 through 3 and 4095. The lower band reflects observed bench noise during a Wi-Fi outage, without inferring a CO level.
 - Direct Wi-Fi passed after local configuration and operator-confirmed upload. An initial MQTT timeout recovered automatically. With the USB publisher stopped, two observer runs matched six and seven new samples respectively through 15:45:00 and 15:45:29 UTC. Both runs reported raw ADC 0. The second screenshot showed Connected and Check signal together. This test used a powered ESP32 and no laptop MQTT publisher.
 - The firmware sends non-retained online and offline events because the deployment allows ordinary publishes only. AWS permissions remained unchanged.
+
+## 18 December 2026 | OLED and MQ-2
+
+- The operator confirmed the OLED lit after a board reset. Startup reported I2C address 0x3C with the SSD1306 128x64 driver. Initial blank output means unattended cold startup still needs checking.
+- After reset, the hosted monitor verified six fresh MQ-2 readings through 16:09:50 UTC in the range 117 to 144. Earlier samples included gaps. This checks connectivity and sensor labeling only.
+- The dashboard starts a new chart when sensor type changes. New MQ-2 hardware data uses sensor mq2. The simulated workflow retains the original MQ-7 contract.

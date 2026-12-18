@@ -6,6 +6,7 @@ import './styles/raw.css'
 import NightRoom from './NightRoom'
 
 type Reading = {
+  sensor?: string
   timestamp: string
   rawAdc: number
   status: 'Baseline' | 'Watch' | 'Act' | 'Call' | 'Recovery' | 'Monitoring'
@@ -84,7 +85,8 @@ export default function RawMonitor() {
   const lowSignal = last?.mode === 'hardware' && last.rawAdc <= 3
   const endpoint = lowSignal || (last?.mode === 'hardware' && last.rawAdc === 4095)
   const fresh = last && !error && checked - Date.parse(last.timestamp) < 15000
-  const session = rows.slice(rows.findLastIndex(r => r.mode !== last?.mode) + 1)
+  const sensor = last?.sensor === 'mq2' ? 'MQ-2' : 'MQ-7'
+  const session = rows.slice(rows.findLastIndex(r => r.mode !== last?.mode || r.sensor !== last?.sensor) + 1)
   const events = session.filter((r,i) => r.status !== session[i-1]?.status || r.trend !== session[i-1]?.trend)
   const call = session.slice(session.findLastIndex(r => r.status !== last?.status) + 1)[0]
   const ack = session.slice(session.findLastIndex(r => !['Recovery','Call'].includes(r.status))+1).find(r=>r.acknowledgedAt)?.acknowledgedAt
@@ -99,7 +101,7 @@ export default function RawMonitor() {
     <div className="raw-line"><h1>Angithi Guardian</h1>
       {config.live && !login && <button onClick={async () => { await signOut(); setRows([]); setLogin(true) }}>Sign out</button>}
     </div>
-    <p className="raw-note">Uncalibrated MQ-7 · Prototype only. Never use for life safety.</p>
+    <p className="raw-note">Uncalibrated {last ? sensor : 'sensor'} · Prototype only. Never use for life safety.</p>
     {login ? <SignIn onSignedIn={() => setLogin(false)} /> : <>
       <section className="raw-controls">
         <strong>{local?'Local simulation':config.live?'AWS · Mumbai':'Setup required'}</strong>
@@ -130,7 +132,7 @@ export default function RawMonitor() {
           <div className="raw-line"><strong>{last.mode} · device-001</strong>
             <span>{fresh ? 'Connected' : 'No recent signal'}</span></div>
           <div className="raw-line raw-value">
-            <div>Raw MQ-7 ADC<b>{last.rawAdc}</b></div>
+            <div>Raw {sensor} ADC<b>{last.rawAdc}</b></div>
             <div><em>{endpoint ? 'Check signal' : last.status}</em>{last.trend}</div>
           </div>
           {endpoint && <div className="raw-warning" role="status">

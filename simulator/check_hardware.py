@@ -12,6 +12,7 @@ from playwright.sync_api import sync_playwright
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--seconds', type=int, default=60)
+    parser.add_argument('--sensor', choices=('mq2', 'xcluma-mq7'))
     args = parser.parse_args()
     origin = json.loads(Path('.local/hosting.json').read_text())['origin']
     api = json.loads(Path('.local/stack.json').read_text())['ApiUrl'].rstrip('/')
@@ -37,6 +38,7 @@ def main():
             rows = page.wait_for_event('response', predicate=history, timeout=20000).json()
             for row in rows:
                 if (row['mode'] == 'hardware' and row['deviceId'] == 'device-001'
+                        and (not args.sensor or row.get('sensor') == args.sensor)
                         and datetime.fromisoformat(row['receivedAt']).timestamp() >= start
                         and datetime.fromisoformat(row['timestamp']).timestamp() >= start):
                     found[row['timestamp']] = row['rawAdc']
@@ -46,6 +48,10 @@ def main():
             raw = found[stamp]
             panel = page.locator('[data-stage="Monitoring"]')
             panel.get_by_text(stamp.replace('T', ' ').replace('Z', ' UTC')).wait_for(timeout=5000)
+            if args.sensor:
+                label = 'MQ-2' if args.sensor == 'mq2' else 'MQ-7'
+                assert f'Raw {label} ADC' in panel.locator('.raw-value').inner_text()
+                print('Matched API and dashboard sensor', label)
             assert panel.locator('.raw-value b').inner_text() == str(raw)
             assert panel.locator('.raw-warning').count() == int(raw <= 3 or raw == 4095)
             print('Verified', len(found), 'samples through', stamp, 'range', min(found.values()), max(found.values()))

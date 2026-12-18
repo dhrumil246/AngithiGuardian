@@ -18,7 +18,9 @@ def literal(value):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', help='Offer interactive provisioning on this serial port')
-    port = parser.parse_args().port
+    parser.add_argument('--mq2', action='store_true', help='Use the MQ-2 diagnostic sensor on GPIO34')
+    args = parser.parse_args()
+    port = args.port
     if port:
         if not sys.stdin.isatty():
             parser.error('Run setup in an interactive terminal')
@@ -46,6 +48,8 @@ def main():
         (project / 'include').mkdir()
         header = '#pragma once\n#define NETWORK_ENABLED 1\n' + ''.join(
             f'static const char {name}[] = {literal(value)};\n' for name, value in values.items())
+        if args.mq2:
+            header += '#define USE_MQ2 1\n'
         (project / 'include/secrets.h').write_text(header, encoding='ascii')
         cmd = [sys.executable, '-m', 'platformio', 'run']
         print('Compiling cloud firmware...', flush=True)

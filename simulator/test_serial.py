@@ -26,6 +26,11 @@ def test_hardware_contract():
     msg = hardware_message(1008, now)
     validate(msg, now)
     assert msg["mode"] == "hardware" and "demoStage" not in msg
+    validate(dict(msg, sensor="mq2"), now)
+    with pytest.raises(ValueError):
+        validate(dict(msg, sensor="unknown"), now)
+    with pytest.raises(ValueError):
+        validate(dict(msg, sensor="mq2", mode="simulated", demoStage="Watch"), now)
 
 
 def test_buffered_burst_and_resume():
