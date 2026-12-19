@@ -1,4 +1,3 @@
-*.btw -text
 *.glb binary
 *.stl binary
 Preview.html -diff

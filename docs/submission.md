@@ -18,7 +18,9 @@ We deployed in Mumbai. The simulator published over MQTT with an X.509 certifica
 
 ## Where the prototype stops
 
-The ESP32 firmware samples the MQ-7 on GPIO 34 independently of network retries. We compiled it and tested the cloud workflow with simulated data. The MQ-7 has no verified calibration. We never convert ADC readings to ppm. The stages, room outputs, contact escalation and recovery are simulated. No physical actuator or real call was tested. A calibrated reference, verified heater cycle, electrical checks and supervised hardware trials come next. Never rely on this prototype for life safety.
+The ESP32 sends raw GPIO34 readings over Wi-Fi and displays them on an OLED. We verified the MQ-2 label and readings on the authenticated dashboard. The earlier MQ-7 test produced readings near the ADC floor. Neither sensor has a verified calibration. We never convert ADC readings to ppm.
+
+The alert stages, room outputs, family escalation and recovery are simulated. A separate Twilio trial reached a phone and played its trial menu. Custom warning playback, phone keypad acknowledgement, an AWS-triggered call and physical window movement remain unverified. Never rely on this prototype for life safety.
 
 ## Tools
 

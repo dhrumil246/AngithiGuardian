@@ -4,7 +4,7 @@ import xml.etree.ElementTree as ET
 from itertools import combinations
 import numpy as np
 import trimesh as tm
-import math, zlib, re
+import math
 
 root = Path(__file__).resolve().parent
 out = root / "models"
@@ -97,44 +97,24 @@ for a in range(91):
     flap.apply_translation(hinge)
     assert tm.boolean.intersection([shell,flap],engine="manifold").volume==0
 
-# Preserve the user's confirmed electronic endpoints, firmware and shape schema.
-raw=(root/'reference.btw').read_bytes()
-original,footer=raw.split(b'@END ')
-assert zlib.crc32(original)==int(footer.split(b'crc32=')[1],16)
-header,rest=original.decode().split('@BODY ',1)
-template,connections=rest.split('@WIRE ',1)
-header=header.replace("Window servo","Open house").replace("gas=78","gas=10")
-header=header.replace("esp32 x=-67 z=48","esp32 x=-66 z=25")
-header=header.replace("servo x=-48 z=-48","servo x=-58 z=-86").replace('mount="u23"', 'mount="u47"')
-def solid(i,name,row,color):
-    a,b,c,d,e,f=row
-    text=f'@BODY u{i} shape-box x={(a+d)/2:g} z={-(b+e)/2:g} rot=0 label="{name}"\n'
-    text+=template[template.index("  +set"):]
-    text=text.replace("w=92 d=77 h=20 y=2",f"w={d-a:g} d={e-b:g} h={f-c:g} y={c:g}")
-    return text.replace("#5b6470",color).replace("radius=3 ","radius=0 ")
-walls=""
-for i,(name,row) in enumerate(((n+str(j+1),r) for n,rs in panels.items() for j,r in enumerate(rs)),38):
-    walls+=solid(i,name,row,"#ebd8b7" if name not in ["Rear4","Left3"] else "#126c69")
-walls+=solid(47,'Servo base',(-81,68,0,-39,94,4),"#c57745")
-for name,parts in [('Angithi-House',walls),('Angithi-Fit-Closed',walls+solid(48,'Closed clearance',(-52,85,36,18,87,82),"#167e78")),('Angithi-Fit-Open',walls+solid(48,'Open clearance',(-53,86,36,-51,156,82),"#167e78"))]:
-    n=parts.count("@BODY ")
-    body=(header.replace("next=37",f"next={37+n}")+parts+'@WIRE '+connections).encode()
-    assert body.count(b'collide=yes')==n and body.count(b'@WIRE ')==13
-    assert body.split(b'@WIRE ',1)[1]==original.split(b'@WIRE ',1)[1]
-    (root/(name+'.btw')).write_bytes(body+f"@END parts={6+n} wires=13 crc32={zlib.crc32(body):08X}\n".encode())
-    print(name,n,'collision solids')
 stl("Servo-base",box((-81,68,0,-39,94,4)))
 stl("Flap",box(leaf))
 # Nominal part footprints, not manufacturer dimensions.
-sizes={"esp32":(56,30),"servo":(34,16),"oled":(29,29),"mq2":(40,32),"res":(20,6)}
-bounds=[]
-for kind,x,z in re.findall(r'@PART u\d+ (\S+) x=(-?\d+) z=(-?\d+)',body.decode()):
-    dx,dy=sizes[kind]
-    x,y=int(x),-int(z)
-    bounds.append((x-dx/2,y-dy/2,x+dx/2,y+dy/2))
-assert len(bounds)==6
-for l,b,r,t in bounds:
-    assert l>-145 and r<145 and b>-95 and t<95
-for a,b in combinations(bounds,2):
-    assert a[2]<=b[0] or b[2]<=a[0] or a[3]<=b[1] or b[3]<=a[1],(a,b)
+# (name, centre x, centre y, width, depth), all in mm in the room frame.
+footprints = [
+    ("ESP32", -66, -25, 56, 30),
+    ("MQ-2", -8, 11, 40, 32),
+    ("R1", -38, -1, 20, 6),
+    ("R2", -60, -1, 20, 6),
+    ("OLED", -75, 31, 29, 29),
+    ("Servo", -58, 86, 34, 16),
+]
+bounds = {}
+for name, x, y, width, depth in footprints:
+    left, right = x - width/2, x + width/2
+    bottom, top = y - depth/2, y + depth/2
+    assert -145 < left < right < 145 and -95 < bottom < top < 95, name
+    bounds[name] = (left, bottom, right, top)
+for (first, a), (second, b) in combinations(bounds.items(), 2):
+    assert a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1], (first, second)
 print("Verified four panel solids, shell volume, GLB scale, 91 hinge positions and six estimated footprints")

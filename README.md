@@ -1,12 +1,14 @@
 # Angithi Guardian
 
-**What if nobody wakes up?** Angithi Guardian follows a simulated winter night from the first rising signal to a family member's response. We tested the entire AWS route with an MQTT simulator. Only the raw ADC input has been reported on the physical MQ-7. The prototype is uncalibrated and must never be used for life safety. Never produce CO for a test.
+**What if nobody wakes up?** Angithi Guardian follows a simulated winter night from the first rising signal to a family member's response. The ESP32 sends raw MQ-2 readings over Wi-Fi to AWS and displays them on an OLED. A separate scripted replay demonstrates the family response. The prototype is uncalibrated and must never be used for life safety. Never produce CO for a test.
 
 [Submission writeup](docs/submission.md) | [Hosted demo instructions](docs/replay.md) | [Build and teardown](docs/mq7.md) | [Test evidence](docs/test-results.md)
 
 ![A simulated call acknowledged by another browser during our AWS run](docs/answered.png)
 
-## Try the MQ-7 profile
+## Try the dashboard
+
+For live data, follow the [hardware runbook](docs/mq7.md). The active build uses the mq7 profile with the MQ-2 option. To run the scripted demo, stop the hardware publisher and wait at least 30 seconds.
 
 Open the [Amplify dashboard](https://demo.dizlyvz2hi0rf.amplifyapp.com) with a demo login. Choose **Run the night**, then **Press 1 to answer** on a second signed-in screen during Call. Both views read the same persisted acknowledgement. The room, voice prompts and escalation are a simulation. No phone is dialled.
 
