@@ -1,6 +1,33 @@
 import { useEffect, useState } from 'react'
 
-type Stage = 'Baseline' | 'Watch' | 'Act' | 'Call' | 'Recovery'
+type Stage = 'Baseline' | 'Armed' | 'Watch' | 'Act' | 'Call' | 'Recovery'
+type Step = {name:string, status:string, at:string}
+export type Chain = {timestamp:string, callState:string, callMode?:string, callIndex:number, contacts:string[],
+  calls:Step[], ackBy?:string, ackVia?:string, acknowledgedAt?:string}
+
+const LABEL:Record<string,string> = {ringing:'Ringing…','no-answer':'No answer',busy:'Busy',failed:'Call failed',
+  'no-key':'Picked up, no 1 pressed',canceled:'Cancelled'}
+
+function Calls({chain}:{chain:Chain}) {
+  const app = chain.ackVia === 'app'
+  const head = {calling:'Calling '+chain.contacts[chain.callIndex], acknowledged:'Family acknowledged',
+    exhausted:'Nobody answered', ended:'Calls stopped'}[chain.callState] ?? 'Family response'
+  return <div className="chain">
+    <b>{head}</b>
+    <p>{chain.callState==='acknowledged'
+      ? `${chain.ackBy} ${app?'answered in the app':'pressed 1 on the call'} · ${chain.acknowledgedAt?.slice(11,19)} UTC`
+      : chain.callMode==='twilio' ? 'Real phone calls through Twilio' : 'Simulated calls · no phone dialled'}</p>
+    <ol>
+      {chain.contacts.map((name,i)=>{
+        const s = chain.calls[i]
+        return <li key={name} data-status={s?.status ?? 'waiting'}><span>{name}</span>
+          <em>{!s ? 'Waiting' : s.status==='answered' ? (app?'Answered in app':'Pressed 1') : LABEL[s.status] ?? s.status}</em></li>
+      })}
+      <li data-status={chain.callState==='exhausted'?'next':'waiting'}><span>112 emergency</span>
+        <em>{chain.callState==='exhausted'?'Next step · not dialled in this demo':'Only if nobody answers'}</em></li>
+    </ol>
+  </div>
+}
 
 function Bedroom({active, lit}: {active:boolean, lit:boolean}) {
   return <svg className="bedroom" viewBox="0 0 620 320" role="img" aria-label={active ? 'Model room, fan turning and vent open' : 'Model room at night'}>
@@ -52,8 +79,8 @@ function Bedroom({active, lit}: {active:boolean, lit:boolean}) {
   </svg>
 }
 
-export default function NightRoom({stage,ack,awake,respond,online,voice}:{
-  stage:Stage, ack?:string, awake?:string, respond:()=>Promise<void>, online:boolean, voice:boolean
+export default function NightRoom({stage,ack,awake,chain,respond,online,voice}:{
+  stage:Stage, ack?:string, awake?:string, chain?:Chain, respond:()=>Promise<void>, online:boolean, voice:boolean
 }) {
   const [failed,setFailed] = useState(false)
   const [busy,setBusy] = useState(false)
@@ -61,27 +88,27 @@ export default function NightRoom({stage,ack,awake,respond,online,voice}:{
   const call = stage === 'Call'
   const [contact,setContact] = useState(0)
   useEffect(()=>{
-    if (!call || ack || !online) return
+    if (!call || ack || !online || chain) return
     const id = window.setInterval(()=>setContact(i=>Math.min(2,i+1)),5000)
     return ()=>clearInterval(id)
-  },[call,ack,online])
+  },[call,ack,online,chain])
   useEffect(()=>{
     if (!voice || !online || ack || awake || !(call || stage==='Act')) return
     const sound = new Audio(call ? '/call.mp3' : '/act.mp3')
     void sound.play().catch(()=>setFailed(true))
     return ()=>sound.pause()
   },[stage,voice,online,call,ack,awake])
-  const title = {Baseline:'A quiet night',Watch:'The signal is rising',Act:'Wake the room',Call:'Reach the family',Recovery:'The signal is falling'}[stage]
+  const title = {Baseline:'A quiet night',Armed:'Armed · watching the real sensor',Watch:'The signal is rising',Act:'Wake the room',Call:'Reach the family',Recovery:'The signal is falling'}[stage]
   return <section className="night">
     <div className="raw-line"><h2>{title}</h2><small>SIMULATED ROOM</small></div>
-    <Bedroom active={active && online} lit={stage!=='Recovery' && stage!=='Baseline'} />
+    <Bedroom active={active && online} lit={!['Recovery','Baseline','Armed'].includes(stage)} />
     <div className="outputs">{['Vent','Fan','Heater','Voice'].map((label,i)=><div key={label}>{label}
       <b>{!online?'—':(active?['Open','On','Off',stage==='Recovery'?'Quiet':'Alert']:['Closed','Off','On','Quiet'])[i]}</b></div>)}</div>
     <div className="family" aria-live="polite">
-      {awake ? <div><b>Occupant responded</b><p>{awake.slice(11,19)} UTC · Simulated call skipped</p></div> : <div><b>{!online?'Replay paused':ack?'Family acknowledged':call?'Calling '+['Rahul','Meera','neighbour'][contact]:stage==='Act'?'Are you awake?':'Family response'}</b>
+      {awake ? <div><b>Occupant responded</b><p>{awake.slice(11,19)} UTC · Simulated call skipped</p></div> : chain ? <Calls chain={chain}/> : <div><b>{!online?'Replay paused':ack?'Family acknowledged':call?'Calling '+['Rahul','Meera','neighbour'][contact]:stage==='Act'?'Are you awake?':'Family response'}</b>
       <p>{!online?'Showing the last stored sample.':ack?'Confirmed at '+ack.slice(11,19)+' UTC':call?'Simulated call · no phone dialled':stage==='Act'?'उठिए! कमरे से बाहर जाइए।':stage==='Recovery'?'Scripted recovery · no clearance implied':'Waiting for a simulated escalation.'}</p></div>
       }
-      {(call || stage==='Act') && online && !ack && !awake && <button disabled={busy} onClick={async()=>{
+      {(call || stage==='Act') && online && !ack && !awake && (!chain || chain.callState==='calling') && <button disabled={busy} onClick={async()=>{
         setBusy(true)
         try { await respond() } catch { setFailed(true) } finally { setBusy(false) }
       }}>{failed?'Retry':call?'Press 1 to answer':"I'm awake"}</button>}

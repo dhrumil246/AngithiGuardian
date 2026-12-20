@@ -3,19 +3,21 @@ import { config } from './config'
 import { idToken, signOut } from './auth'
 import { SignIn } from './screens/SignIn'
 import './styles/raw.css'
-import NightRoom from './NightRoom'
+import NightRoom, { type Chain } from './NightRoom'
 
 type Reading = {
   sensor?: string
   timestamp: string
   rawAdc: number
-  status: 'Baseline' | 'Watch' | 'Act' | 'Call' | 'Recovery' | 'Monitoring'
+  status: 'Baseline' | 'Armed' | 'Watch' | 'Act' | 'Call' | 'Recovery' | 'Monitoring'
+  armedUntil?: string
+  faultAt?: string
   acknowledgedAt?: string
   awakeAt?: string
   receivedAt: string
   trend: string
   mode: 'hardware' | 'simulated'
-}
+} & Partial<Chain>
 
 const local = !config.live && import.meta.env.DEV && !config.apiUrl && !config.clientId && !config.userPoolId
 const api = local ? 'http://127.0.0.1:8787' : config.apiUrl
@@ -85,15 +87,29 @@ export default function RawMonitor() {
   const lowSignal = last?.mode === 'hardware' && last.rawAdc <= 3
   const endpoint = lowSignal || (last?.mode === 'hardware' && last.rawAdc === 4095)
   const fresh = last && !error && checked - Date.parse(last.timestamp) < 15000
+  const armedLeft = last?.armedUntil ? Math.ceil((Date.parse(last.armedUntil) - checked) / 60000) : 0
+  async function arm(on: boolean) {
+    try {
+      const token = await idToken()
+      const res = await fetch(api+'/arm',{method:'POST',body:on?'':'off',headers:token?{Authorization:'Bearer '+token}:{},
+        signal:AbortSignal.timeout(8000)})
+      setNotice(res.ok ? (on ? 'Armed for 10 minutes. A real rise above the baseline now starts Watch, Act and Call.' : 'Disarmed.')
+        : await res.text())
+    } catch { setNotice('Could not reach AWS.') }
+    window.setTimeout(()=>setNotice(''),8000)
+  }
   const sensor = last?.sensor === 'mq2' ? 'MQ-2' : 'MQ-7'
   const session = rows.slice(rows.findLastIndex(r => r.mode !== last?.mode || r.sensor !== last?.sensor) + 1)
   const events = session.filter((r,i) => r.status !== session[i-1]?.status || r.trend !== session[i-1]?.trend)
   const call = session.slice(session.findLastIndex(r => r.status !== last?.status) + 1)[0]
   const ack = session.slice(session.findLastIndex(r => !['Recovery','Call'].includes(r.status))+1).find(r=>r.acknowledgedAt)?.acknowledgedAt
+  const found = last && ['Call','Recovery'].includes(last.status) ? session.findLast(r => r.callState) : undefined
+  const chain = found?.callState && found.callState !== 'skipped' ? found as Chain : undefined
   async function respond() {
     const token = await idToken()
     if (!call || !fresh) throw Error()
-    const response = await fetch(api+'/acknowledge', {method:'POST',body:(call.status==='Act'?'awake:':'')+call.timestamp,
+    const ringing = chain?.callState === 'calling' && call.status === 'Call'
+    const response = await fetch(api+(ringing?'/voice/answer':'/acknowledge'), {method:'POST',body:ringing?chain.timestamp:(call.status==='Act'?'awake:':'')+call.timestamp,
       headers:token ? {Authorization:'Bearer '+token}:{},signal:AbortSignal.timeout(5000)})
     if (!response.ok) throw Error()
   }
@@ -120,14 +136,16 @@ export default function RawMonitor() {
             if (!(await fetch(api + '/demo/' + s, {method:'POST'})).ok) throw Error()
           } catch { setError('Could not start simulation.') }
         }}>{s==='night'?'Run the night':s}</button>)}
+        {last?.mode==='hardware' && fresh && <button onClick={()=>arm(armedLeft<=0)}>
+          {armedLeft>0 ? `Disarm · ${armedLeft} min left` : 'Arm sensor demo'}</button>}
         <button aria-pressed={voice} onClick={()=>setVoice(!voice)}>Voice {voice?'on':'off'}</button>
       </section>
       {notice && <p role="status">{notice}</p>}
       {!local && !config.live && <p>Configure all three AWS settings to connect.</p>}
       {error && <p role="alert">{error}</p>}
       {last ? <><div className="night-grid">
-        {last.mode==='simulated' && last.status!=='Monitoring' && <NightRoom key={call?.timestamp || last.status}
-          stage={last.status} online={!!fresh} awake={last.awakeAt} ack={ack} respond={respond} voice={voice}/>}
+        {last.status!=='Monitoring' && <NightRoom key={call?.timestamp || last.status}
+          stage={last.status} online={!!fresh} awake={last.awakeAt} ack={ack} chain={chain} respond={respond} voice={voice}/>}
         <section className="raw-panel">
           <div className="raw-line"><strong>{last.mode} · device-001</strong>
             <span>{fresh ? 'Connected' : 'No recent signal'}</span></div>
@@ -135,6 +153,11 @@ export default function RawMonitor() {
             <div>Raw {sensor} ADC<b>{last.rawAdc}</b></div>
             <div><em>{endpoint ? 'Check signal' : last.status}</em>{last.trend}</div>
           </div>
+          {last.faultAt && !endpoint && <div className="raw-warning" role="status">
+            <b>Signal jumped · check the wiring</b>
+            <p>A sudden jump or a reading near 0 or 2800 looks like a loose wire, not gas. The armed demo will not
+              escalate for 30 seconds after it.</p>
+          </div>}
           {endpoint && <div className="raw-warning" role="status">
             <b>{lowSignal ? 'Near the lower limit' : 'At the upper limit'}</b>
             <p>{lowSignal
@@ -151,7 +174,12 @@ export default function RawMonitor() {
           <span>Stored {clock({...last,timestamp:last.receivedAt})} UTC</span></div>
         <section className="raw-events">
           <h2>Recent events</h2>
-          {last.mode === 'simulated' && <p>Simulated stages only. No calls or room actions.</p>}
+          {last.mode === 'hardware' && last.status !== 'Monitoring' && <p>Real {sensor} readings. Stages follow a rise
+            above the baseline taken when armed. That is a relative change in an uncalibrated signal, not a gas level.
+            {chain?.callMode === 'twilio' ? ' Family calls are real.' : ''} The room outputs are simulated.</p>}
+          {last.mode === 'simulated' && <p>{chain?.callMode === 'twilio'
+            ? 'Simulated stages and room. The family calls are real phone calls through Twilio.'
+            : 'Simulated stages only. No calls or room actions.'}</p>}
           {events.slice(-5).reverse().map(r => <div className="raw-line" key={r.timestamp}>
             <small>{clock(r)}</small><span>{r.mode} · {r.status}</span><span>{r.trend}</span>
           </div>)}

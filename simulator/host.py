@@ -13,6 +13,8 @@ from simulator.deploy import REGION, STACK, CONFIG, deploy
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--frontend-only", action="store_true", help="Update the existing demo branch without changing the backend")
+parser.add_argument("--calls", choices=["off", "fake", "twilio"], default="fake",
+                    help="Family chain for the backend. twilio places real calls.")
 args = parser.parse_args()
 session = boto3.Session(profile_name="angithi", region_name=REGION)
 amplify = session.client("amplify")
@@ -30,7 +32,7 @@ elif not amplify.list_branches(appId=host["appId"])["branches"]:
     amplify.create_branch(**branch, stage="DEVELOPMENT", enableAutoBuild=False)
 print("Origin",host["origin"],flush=True)
 if not args.frontend_only:
-    deploy(session,host["origin"])
+    deploy(session,host["origin"],args.calls)
 folder = Path("web/dist")
 assert (folder/"index.html").exists()
 zipdata = io.BytesIO()

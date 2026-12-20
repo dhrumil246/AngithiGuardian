@@ -5,6 +5,15 @@ Parameters:
   AllowedOrigin:
     Type: String
     Default: http://localhost:5173
+  CallMode:
+    Type: String
+    Default: fake
+    AllowedValues: [off, fake, twilio]
+    Description: Family chain. off keeps the fixed Call stage, fake rings nobody, twilio places real calls.
+  VoiceParameter:
+    Type: String
+    Default: /angithi/voice
+    Description: Private SecureString with Twilio keys and contacts. Read only when CallMode is twilio.
 Globals:
   Function:
     Runtime: python3.12
@@ -13,6 +22,8 @@ Globals:
     Environment:
       Variables:
         TABLE: !Ref Readings
+        CALLS: !Ref CallMode
+        VOICE_PARAM: !Ref VoiceParameter
 Resources:
   Device:
     Type: AWS::IoT::Thing
@@ -47,11 +58,19 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: handler.ingest
+      Timeout: 30
+      Environment:
+        Variables:
+          # Webhook base for calls started by the armed sensor. No cycle: the API never references this function.
+          API_URL: !Sub https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}
       Policies:
         - Statement:
             - Effect: Allow
-              Action: [dynamodb:Query, dynamodb:PutItem]
+              Action: [dynamodb:Query, dynamodb:PutItem, dynamodb:GetItem, dynamodb:UpdateItem]
               Resource: !GetAtt Readings.Arn
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${VoiceParameter}
       Events:
         Telemetry:
           Type: IoTRule
@@ -114,29 +133,35 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: demo.run
-      Timeout: 64
+      Timeout: 300
       EventInvokeConfig:
         MaximumRetryAttempts: 0
       Policies:
         - Statement:
             - Effect: Allow
-              Action: dynamodb:Query
+              Action: [dynamodb:Query, dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:DeleteItem]
               Resource: !GetAtt Readings.Arn
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${VoiceParameter}
             - Effect: Allow
               Action: iot:Publish
               Resource: !Sub arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/angithi/guardian/device-001/telemetry
   StartReplay:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: demo.start
+      Handler: demo.route
       Environment:
         Variables:
           WORKER: !Ref ReplayWorker
       Policies:
         - Statement:
             - Effect: Allow
-              Action: [dynamodb:Query, dynamodb:PutItem]
+              Action: [dynamodb:Query, dynamodb:PutItem, dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:DeleteItem]
               Resource: !GetAtt Readings.Arn
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${VoiceParameter}
             - Effect: Allow
               Action: lambda:InvokeFunction
               Resource: !GetAtt ReplayWorker.Arn
@@ -144,6 +169,19 @@ Resources:
         Replay:
           Type: HttpApi
           Properties: { ApiId: !Ref Api, Path: /replay, Method: POST }
+        Arm:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /arm, Method: POST }
+        Answer:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /voice/answer, Method: POST }
+        # Twilio webhooks carry no Cognito token. demo.callback checks the Twilio signature instead.
+        VoiceStatus:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /voice/status, Method: POST, Auth: { Authorizer: NONE } }
+        VoiceGather:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /voice/gather, Method: POST, Auth: { Authorizer: NONE } }
 Outputs:
   ApiUrl:
     Value: !Sub https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}

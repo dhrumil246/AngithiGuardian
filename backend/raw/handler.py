@@ -7,6 +7,11 @@ from datetime import datetime, timezone, timedelta
 import boto3
 from boto3.dynamodb.conditions import Key
 
+try:
+    from . import demo
+except ImportError:  # Lambda loads this file as a top-level module
+    import demo
+
 FIXED = dict(deviceId="device-001", sensor="xcluma-mq7", adcResolution=12,
              analogPin=34, readingType="raw_adc")
 FORMAT = "%Y-%m-%dT%H:%M:%SZ"
@@ -42,7 +47,7 @@ def recent(db, before=None):
     if before:
         condition &= Key("timestamp").lt(before)
     return db.query(KeyConditionExpression=condition, ScanIndexForward=False,
-                    ConsistentRead=True, Limit=1 if before else 120)["Items"]
+                    ConsistentRead=True, Limit=1 if before else 200)["Items"]
 
 
 def ingest(event, context):
@@ -56,30 +61,38 @@ def ingest(event, context):
 
     db = table()
     previous = recent(db, data["timestamp"])
-    trend = "Pending"
+    trend, prior = "Pending", None
     if previous and previous[0]["mode"] == data["mode"] and previous[0]["sensor"] == data["sensor"]:
-        prior = previous[0]
-        gap = datetime.strptime(data["timestamp"], FORMAT) - datetime.strptime(prior["timestamp"], FORMAT)
+        gap = datetime.strptime(data["timestamp"], FORMAT) - datetime.strptime(previous[0]["timestamp"], FORMAT)
         if gap.total_seconds() <= 15:
+            prior = previous[0]
             delta = data["rawAdc"] - prior["rawAdc"]
             trend = "Rising" if delta > 0 else "Falling" if delta < 0 else "Steady"
-    item = dict(data, trend=trend, status=data.get("demoStage", "Monitoring"),
+    status, extra = data.get("demoStage", "Monitoring"), {}
+    if data["mode"] == "hardware":
+        status, extra = demo.sensor_stage(db, data, prior, now.timestamp())
+    item = dict(data, **extra, trend=trend, status=status,
                 receivedAt=now.strftime(FORMAT), expires=int(now.timestamp()) + 604800)
     try:
         db.put_item(Item=item, ConditionExpression="attribute_not_exists(deviceId)")
     except db.meta.client.exceptions.ConditionalCheckFailedException:
         return "duplicate"
+    if data["mode"] == "hardware" and status == "Call" and os.environ.get("CALLS", "off") != "off":
+        if extra["stageSince"] == data["timestamp"]:
+            demo.begin(db, data["timestamp"], now.timestamp())  # the armed sensor reached Call: start the chain
+        else:
+            demo.tick(db, extra["stageSince"], now.timestamp())  # device samples drive the ring timeouts
     return "stored"
 
 
 def timeline(db):
-    """Preserve the scripted sample, but suppress the simulated Call after an Act response."""
+    """Preserve the stored sample, but suppress the Call after an Act response."""
     rows = list(reversed(recent(db)))
     awake = None
     previous = None
     for row in rows:
         stamp = datetime.strptime(row["timestamp"], FORMAT)
-        if (row["mode"] != "simulated" or row["status"] not in ("Act", "Call", "Recovery")
+        if (row["status"] not in ("Act", "Call", "Recovery")
                 or previous is None or (stamp - previous).total_seconds() >= 15):
             awake = None
         previous = stamp
@@ -98,19 +111,20 @@ def history(event, context):
 
 
 def acknowledge(event, context):
-    """Record a simulated family response. No capability to alter hardware."""
+    """Record I'm awake (Act) or a legacy family response (Call). No capability to alter hardware."""
     db = table()
     rows = timeline(db)[::-1]
     body = event.get("body") or ""
     occupant = body.startswith("awake:")
     stage = "Act" if occupant else "Call"
     field = "awakeAt" if occupant else "acknowledgedAt"
-    incident = None
+    incident = chain = None
     for row in rows:
-        if row["mode"] != "simulated" or row["status"] != stage or row["demoStage"] != stage:
+        if row["status"] != stage or row.get("demoStage", stage) != stage:
             break
         incident = row["timestamp"]
-    if incident is None or body != ("awake:" if occupant else "") + incident:
+        chain = "callState" in row  # the family chain records answers through /voice/answer
+    if incident is None or chain or body != ("awake:" if occupant else "") + incident:
         return {"statusCode": 409, "body": "No matching simulation"}
     age = datetime.now(timezone.utc) - datetime.strptime(rows[0]["timestamp"], FORMAT).replace(tzinfo=timezone.utc)
     if age.total_seconds() >= 15:

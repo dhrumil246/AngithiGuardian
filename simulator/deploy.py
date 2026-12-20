@@ -1,9 +1,12 @@
-"""Deploy the self-contained SAM template and provision one demo client.
+"""Deploy the SAM template, with Lambda code zipped to a private S3 bucket, and provision one demo client.
 Run from the repository root. All generated credentials stay in .local.
 """
 import argparse
+import hashlib
+import io
 import json
 import secrets
+import zipfile
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -18,23 +21,40 @@ REGION = "ap-south-1"
 USER = "demo@example.invalid"
 
 
-def template():
-    # CloudFormation's inline Python filename is index.py. No build bucket needed.
+def package(session):
+    """Zip backend/raw into a private S3 bucket. Content-addressed, so unchanged code is not re-uploaded."""
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(Path("backend/raw").glob("*.py")):
+            info = zipfile.ZipInfo(path.name, date_time=(2020, 1, 1, 0, 0, 0))
+            info.external_attr = 0o644 << 16
+            archive.writestr(info, path.read_bytes())
+    body = data.getvalue()
+    account = session.client("sts").get_caller_identity()["Account"]
+    bucket, key = f"angithi-raw-code-{account}-{REGION}", f"raw-{hashlib.sha256(body).hexdigest()[:20]}.zip"
+    s3 = session.client("s3")
+    try:
+        s3.head_bucket(Bucket=bucket, ExpectedBucketOwner=account)
+    except ClientError:
+        s3.create_bucket(Bucket=bucket, CreateBucketConfiguration={"LocationConstraint": REGION})
+        s3.put_public_access_block(Bucket=bucket, PublicAccessBlockConfiguration=dict(
+            BlockPublicAcls=True, IgnorePublicAcls=True, BlockPublicPolicy=True, RestrictPublicBuckets=True))
+        s3.put_bucket_tagging(Bucket=bucket, Tagging={"TagSet": [{"Key": "Project", "Value": "AngithiGuardianMQ7"}]})
+    s3.put_object(Bucket=bucket, Key=key, Body=body, ExpectedBucketOwner=account)
+    return bucket, key
+
+
+def template(bucket="build-bucket", key="raw.zip"):
     doc = yaml_parse(Path("backend/raw.yaml").read_text(encoding="utf8"))
-    del doc["Globals"]["Function"]["CodeUri"]
-    for r in doc["Resources"].values():
-        if r["Type"] == "AWS::Serverless::Function":
-            props = r["Properties"]
-            module, function = props["Handler"].split(".")
-            props["InlineCode"] = Path(f"backend/raw/{module}.py").read_text(encoding="utf8")
-            props["Handler"] = "index." + function
+    doc["Globals"]["Function"]["CodeUri"] = {"Bucket": bucket, "Key": key}
     return doc
 
 
-def deploy(session, origin):
+def deploy(session, origin, calls="fake"):
     cf = session.client("cloudformation")
-    spec = dict(StackName=STACK, TemplateBody=json.dumps(template()), Capabilities=["CAPABILITY_IAM","CAPABILITY_AUTO_EXPAND"],
-                Parameters=[dict(ParameterKey="AllowedOrigin", ParameterValue=origin)])
+    spec = dict(StackName=STACK, TemplateBody=json.dumps(template(*package(session))), Capabilities=["CAPABILITY_IAM","CAPABILITY_AUTO_EXPAND"],
+                Parameters=[dict(ParameterKey="AllowedOrigin", ParameterValue=origin),
+                            dict(ParameterKey="CallMode", ParameterValue=calls)])
     try:
         cf.create_stack(**spec, Tags=[dict(Key="Project", Value="AngithiGuardianMQ7")])
         action = "stack_create_complete"
@@ -98,7 +118,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--profile", default="angithi")
     parser.add_argument("--origin", default="http://localhost:5173")
+    parser.add_argument("--calls", choices=["off", "fake", "twilio"], default="fake",
+                        help="twilio places real calls. Run simulator.setup_voice first.")
     args = parser.parse_args()
     aws = boto3.Session(profile_name=args.profile, region_name=REGION)
     aws.client("sts").get_caller_identity()
-    provision(aws, deploy(aws, args.origin))
+    provision(aws, deploy(aws, args.origin, args.calls))
