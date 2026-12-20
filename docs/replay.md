@@ -30,3 +30,30 @@ The deployment creates an admin-only Cognito pool and an isolated account with e
 ## Recreate the video
 
 Use the previous environment with FFmpeg installed and the DEMO_URL variable set. Wait until no replay is running. Run `python -m simulator.record --aws`, then `python -m simulator.narrate` and `python -m simulator.mix`. Narration uses Polly in Mumbai and can incur charges. The output is build/Angithi-Guardian.mp4. The opening report and safety references are in [the writeup](submission.md). The family inset uses a captured mobile viewport from the second session. The response action runs against the hosted app. The receipt card uses the returned DynamoDB row. Hindi prompts are mixed into the recording at the observed stage changes.
+
+## Family call chain
+
+When the night reaches Call and nobody pressed **I'm awake**, AWS calls each contact in turn until someone presses 1. The order is Rahul, then Meera, then Neighbour. If nobody answers, the dashboard shows 112 as the next step. It never dials 112. The stack parameter `CallMode` selects the behaviour:
+
+| CallMode | What happens |
+|---|---|
+| `off` | The old fixed 14-second Call stage. Nobody is called. |
+| `fake` (default) | Nobody is dialled. Each contact rings on screen for 12 s. **Press 1 to answer** answers as whoever is ringing. |
+| `twilio` | Real calls through Twilio. A Hindi and English message says it is a drill and asks the person to press 1. Each phone rings for 25 s. A call that gets no answer, is busy, fails, or ends without the 1 key moves the chain on. Twilio's signed webhooks record the result. The dashboard button stays available as a fallback. |
+
+Safety limits: at most three calls per run and 15 per day (an AWS counter enforces this). The webhook rejects any request without a valid Twilio signature for this account. Phone numbers stay in the SSM SecureString `/angithi/voice` and never reach DynamoDB or the browser. A Call stage ends after 240 s whatever happens.
+
+```powershell
+python -m pytest simulator/test_family_chain.py -q   # virtual clock, no network
+python -m simulator.check_chain_ui                    # Chromium on the local emulator, fake calls
+python -m simulator.setup_voice                       # hidden prompts, read-only Twilio checks, then SAVE to SSM
+python -m simulator.deploy --origin <amplify origin> --calls twilio   # only for an approved live test
+```
+
+Twilio trial accounts can only call verified caller IDs, and each call starts with Twilio's trial announcement. The person presses any key to hear the message, then presses 1. Redeploy with `--calls fake` after live testing. Both `simulator.deploy` and `simulator.host` default to `fake`.
+
+## Armed real-sensor demo
+
+With the ESP32 sending live readings, **Arm sensor demo** on the dashboard takes the median of the latest readings as a baseline and arms for 10 minutes. While armed, each hardware sample gets a stage from its rise above that baseline. Watch starts at +100 counts and Act at +200. These levels come from the bench swab measurement: baseline about 145, noise about ±15, swab +200 to +550 for about 90 s. A wiring fault (a reading ≥ 2500 or ≤ 40, or a one-second jump ≥ 800) drops Watch or Act back to Armed and blocks escalation for 30 s. A loose ground read 2830, then 0. The dashboard shows *Signal jumped · check the wiring*. After 10 s in Act without **I'm awake**, the stage becomes Call and the family chain starts (fake or Twilio, following `CallMode`). Call holds while a contact is ringing. When the rise falls back below +60, the stage moves to Recovery, then back to Armed after 10 quiet seconds. The device's own samples drive the ring timeouts, so a disconnected ESP32 pauses fake-mode rings. Twilio callbacks still progress. When not armed, or after expiry, hardware stays Monitoring and never calls anyone. Trigger it only with a hand-sanitizer swab held 1–2 cm from the MQ-2. No flame, smoke, lighter gas or incense near the foam model. The thresholds measure a relative change in an uncalibrated signal, not a gas concentration.
+
+Lambda code now ships as one zip in the private bucket `angithi-raw-code-<account>-ap-south-1`, created by `simulator.deploy`. This replaced inline code, which had reached the 51,200-byte template limit.

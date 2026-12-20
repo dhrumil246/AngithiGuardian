@@ -1,37 +1,59 @@
 # Angithi Guardian
 
-**What if nobody wakes up?** Angithi Guardian follows a simulated winter night from the first rising signal to a family member's response. The ESP32 sends raw MQ-2 readings over Wi-Fi to AWS and displays them on an OLED. A separate scripted replay demonstrates the family response. The prototype is uncalibrated and must never be used for life safety. Never produce CO for a test.
+**What if nobody wakes up?** A real MQ-2 gas sensor on an ESP32 streams readings to AWS. When the demo is armed and the signal rises, the dashboard steps through Watch, Act and Call. AWS then phones the family one person at a time until someone presses 1. The prototype is uncalibrated and must never be used for life safety. Never produce CO, smoke or flame for a test.
 
-[Submission writeup](docs/submission.md) | [Hosted demo instructions](docs/replay.md) | [Build and teardown](docs/mq7.md) | [Test evidence](docs/test-results.md)
+[Submission writeup](docs/submission.md) | [Demo and call-chain runbook](docs/replay.md) | [Hardware build](docs/mq7.md) | [Test evidence](docs/test-results.md)
 
-![A simulated call acknowledged by another browser during our AWS run](docs/answered.png)
+![Local rehearsal with fake calls: Rahul missed, Meera is ringing](docs/call-chain.png)
 
-## Try the dashboard
+## What works
 
-For live data, follow the [hardware runbook](docs/mq7.md). The active build uses the mq7 profile with the MQ-2 option. To run the scripted demo, stop the hardware publisher and wait at least 30 seconds.
+Verified on 19 December 2026. Details and timestamps are in [test evidence](docs/test-results.md).
 
-Open the [Amplify dashboard](https://demo.dizlyvz2hi0rf.amplifyapp.com) with a demo login. Choose **Run the night**, then **Press 1 to answer** on a second signed-in screen during Call. Both views read the same persisted acknowledgement. The room, voice prompts and escalation are a simulation. No phone is dialled.
+| | Result |
+|---|---|
+| Live sensor | ESP32 and MQ-2 send raw readings over Wi-Fi and X.509 MQTT to AWS IoT Core, then Lambda, DynamoDB and the dashboard. The OLED shows each reading. |
+| Real family calls | AWS calls each contact through Twilio. A Hindi and English message says it is a drill and asks for 1. Signed webhooks record the result. In two runs the first contact did not press 1, so the chain moved on and the second contact pressed 1. |
+| Sensor-triggered run | A hand-sanitizer swab raised the MQ-2 from about 145 to 300–690 counts. In the armed run, Armed went to Watch, then Act, then Call in 11 seconds, and the call chain was answered on a real phone. |
+| Safety guards | Arming expires after 10 minutes. A loose-wire spike never escalates. Calls are capped at 3 per run and 15 per day. **I'm awake** during Act cancels the calls. Phone numbers stay in an encrypted SSM parameter, never in the database or browser. |
 
-For a local run with no credentials, install requirements-demo.txt and run `python -m simulator.local`. In another terminal run `npm ci` and `npm run dev -- --mode mq7 --strictPort` from web/. Leave all AWS frontend variables unset for the local run.
+## What is simulated
+
+- The vent, fan, heater cut and room voice are dashboard animations. We dropped the physical servo window after the MG90S failed to move on the bench.
+- Stages come from a rise in uncalibrated ADC counts above the baseline taken when armed. They are not CO concentrations.
+- 112 is shown as the next step when nobody answers. It is never dialled.
+- **Run the night** replays scripted readings. The family calls in that run follow the stack's `CallMode`: `fake`, `twilio` or `off`.
+- On the Twilio trial, every call starts with Twilio's announcement and can only reach verified numbers.
 
 ```mermaid
 flowchart LR
-  MQTT[ESP32 or MQTT simulator] -->|X.509| IoT[AWS IoT Core]
-  Replay[Authenticated replay Lambda] --> IoT
-  IoT --> Rule[IoT Rule] --> Processor[Lambda] --> DB[(DynamoDB)]
-  App[Amplify dashboard] -->|Cognito| API[API Gateway]
+  ESP[ESP32, MQ-2, OLED] -->|MQTT, X.509| IoT[AWS IoT Core]
+  Replay[Replay Lambda] --> IoT
+  IoT --> Rule[IoT Rule] --> Ingest[Lambda: ingest and stages] --> DB[(DynamoDB)]
+  App[Amplify dashboard] -->|Cognito JWT| API[API Gateway]
   API --> Replay
-  API --> Readers[History and response Lambdas] --> DB
+  API --> Readers[History, answer and arm Lambdas] --> DB
+  Ingest --> Chain[Family call chain]
+  Replay --> Chain
+  Chain -->|REST| Twilio[Twilio Voice]
+  Twilio -->|signed webhooks: status and press 1| API
+  SSM[(SSM SecureString)] -.-> Chain
 ```
 
-Use **firmware/mq7** and **backend/raw.yaml** for this profile. The original concept below uses a separate firmware target, AWS stack and frontend mode.
+## Try it
+
+- **Hosted:** open the [Amplify dashboard](https://demo.dizlyvz2hi0rf.amplifyapp.com) with the demo login. Press **Run the night**, or, with the ESP32 live, **Arm sensor demo** and hold a sanitizer swab 1–2 cm from the sensor. Answer from the phone, or press **Press 1 to answer** on a second screen.
+- **Local, no credentials:** `python -m simulator.local`, then in `web/` run `npm ci` and `npm run dev -- --mode mq7 --strictPort` with no AWS variables set. Calls are fake.
+- **Checks:** `python -m pytest simulator backend/tests -q`, `python -m simulator.check_chain_ui`, and in `web/`, `npm run lint` and `npm run build -- --mode mq7`.
+
+Use **firmware/mq7** and **backend/raw.yaml** for this build. The original concept below uses a separate firmware target, AWS stack and frontend mode.
 
 <details>
 <summary>Original full-device concept and team architecture</summary>
 
 ## Original full-device concept
 
-The following describes the separate ZE07 design and its intended capabilities. The cost, actuators, protection and calls below are unverified for the current build. Do not use the original stack or firmware for the MQ-7.
+The following describes the separate ZE07 design and its intended capabilities. The current build has none of its actuators: the window, fan, heater cut, siren and room voice exist only as dashboard simulation. Its calls use Twilio, not Amazon Connect. Costs and protections are unverified. Do not use the original stack or firmware for the MQ-7.
 
 **A proposed bedside device for rooms heated with a coal angithi.**
 
