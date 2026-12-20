@@ -6,11 +6,13 @@ On a winter night in Alipur, Delhi, a family went to sleep with a coal brazier b
 
 We built Angithi Guardian to test how a warning could reach that relative and how the family could confirm someone responded.
 
-## One night in 49 samples
+## From a miniature house to a real phone
 
-Our simulator sends one reading per second. The dashboard turns yellow at Watch. At Act, an illustrated room opens its vent, starts a fan and plays a Hindi warning. At Call, the family view offers a simulated call. Pressing 1 on another screen saves the response and updates both views. The graph falls in a scripted recovery. When publishing stops, the interface flags the missing signal.
+[Watch the WinterHacks demonstration](https://youtu.be/2RBTKclk8K0)
 
-The family response is real data. During our filmed run, the simulated Call reading reached DynamoDB at 17:30:42 UTC on 17 December 2026. A second browser acknowledged it at 17:30:54 UTC, twelve seconds later.
+On 19 December, the physical MQ-2 triggered Watch, Act and Call during an armed test. The first contact did not press 1. The second contact did, and AWS recorded that response.
+
+For the filmed drill on 20 December we replayed a scripted signal through AWS and limited the real Twilio call to one consenting recipient. The Call stage began at 06:11:10 UTC. At 06:11:54 UTC, DynamoDB recorded a phone acknowledgement. The 44 seconds include call setup and the recipient's response. The video illustrates the gas and rising OLED values and combines a screen recording with separately captured call audio.
 
 ## What AWS does
 
@@ -24,7 +26,7 @@ The room outputs (vent, fan, heater cut and room voice) are simulated, and the w
 
 ## What changed after the live test
 
-The dashboard keeps the current family response available through sensor gaps. The server prevents duplicate chains, rejects unstable baselines and stops escalation after cancellation. We retested these changes with fake contacts and verified the cloud-to-OLED display path on the physical device. The real-call evidence is from 19 December.
+The dashboard keeps the current family response available through sensor gaps. The server prevents duplicate chains, rejects unstable baselines and stops escalation after cancellation. We retested these changes with fake contacts and verified the cloud-to-OLED display path on the physical device. The filmed single-contact drill also verified the phone callback after these changes.
 
 ## Tools
 

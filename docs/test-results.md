@@ -82,3 +82,9 @@
 - At 04:26:49 UTC the stored sequence was 112, 112, 2833, 122, 119. The isolated spike falls in the fault range. Its cause is unknown. Check breadboard and ground continuity with power disconnected before the demo.
 - A mobile browser on the hosted app allowed only `fake` and `off` writes to /arm during the check. Both returned 200. The dashboard showed Armed with baseline 145, then Monitoring and idle after cancellation. The DynamoDB call budget read zero before and after. This check did not exercise a live phone call or a full armed escalation.
 - The deployed CloudFormation template and Lambda package key matched the local build. The local two-screen recorder walkthrough reached acknowledgement, Recovery, Baseline and offline with recording disabled and shorter title cards. The hosted recorder was left unrun while hardware was active.
+
+## 20 December 2026 | Filmed phone drill
+
+- Three separately authorized single-recipient drills used scripted telemetry and real Twilio calls. The first logged no keypress. The next two recorded phone acknowledgements.
+- The filmed Call stage began at 06:11:10 UTC. The DynamoDB incident recorded `callState=acknowledged` and `ackVia=phone` at 06:11:54 UTC. The 44 seconds measure time from the Call stage to acknowledgement.
+- [Public demonstration](https://youtu.be/2RBTKclk8K0). The phone number is masked. The family response proves a keypress only.

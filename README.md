@@ -2,6 +2,12 @@
 
 **What if nobody wakes up?** A real MQ-2 gas sensor on an ESP32 streams readings to AWS. When the demo is armed and the signal rises, the dashboard steps through Watch, Act and Call. With explicit real-call confirmation, AWS then phones the family one person at a time until someone presses 1. The prototype is uncalibrated and must never be used for life safety. Never produce CO, smoke or flame for a test.
 
+[Watch the WinterHacks demo on YouTube](https://youtu.be/2RBTKclk8K0) | [Architecture diagram](docs/architecture/demo.png) | [Hosted dashboard (sign-in required)](https://demo.dizlyvz2hi0rf.amplifyapp.com/)
+
+**For judges**
+
+Start with the video. It shows the miniature house, an illustrated gas buildup, a real phone call and the acknowledgement recorded by AWS. The video and test evidence are public. The dashboard requires an authorized account because it includes real-call controls.
+
 [Submission writeup](docs/submission.md) | [Demo and call-chain runbook](docs/replay.md) | [Hardware build](docs/mq7.md) | [Test evidence](docs/test-results.md)
 
 ![Local rehearsal with fake calls: Rahul missed, Meera is ringing](docs/call-chain.png)
