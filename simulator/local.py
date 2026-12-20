@@ -88,7 +88,7 @@ class Demo(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    os.environ.setdefault("CALLS", "fake")
+    os.environ["CALLS"] = "fake"
     with mock_aws():
         setup()
         Demo.start = datetime.now(timezone.utc) - timedelta(seconds=4)

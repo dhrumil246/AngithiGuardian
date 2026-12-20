@@ -20,7 +20,7 @@ def main():
         raise SystemExit('Expected the configured Amplify deployment')
 
     def history(response):
-        return response.url == api + '/readings' and response.request.method == 'GET' and response.status == 200
+        return response.url.split("?")[0] == api + '/readings' and response.request.method == 'GET' and response.status == 200
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -36,6 +36,8 @@ def main():
         print('Waiting for five new hardware readings', flush=True)
         while time.time() - start < args.seconds:
             rows = page.wait_for_event('response', predicate=history, timeout=20000).json()
+            if isinstance(rows, dict):
+                rows = rows["rows"]
             for row in rows:
                 if (row['mode'] == 'hardware' and row['deviceId'] == 'device-001'
                         and (not args.sensor or row.get('sensor') == args.sensor)

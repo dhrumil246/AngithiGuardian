@@ -105,8 +105,8 @@ export default function NightRoom({stage,ack,awake,chain,respond,online,voice}:{
     <div className="outputs">{['Vent','Fan','Heater','Voice'].map((label,i)=><div key={label}>{label}
       <b>{!online?'—':(active?['Open','On','Off',stage==='Recovery'?'Quiet':'Alert']:['Closed','Off','On','Quiet'])[i]}</b></div>)}</div>
     <div className="family" aria-live="polite">
-      {awake ? <div><b>Occupant responded</b><p>{awake.slice(11,19)} UTC · Simulated call skipped</p></div> : chain ? <Calls chain={chain}/> : <div><b>{!online?'Replay paused':ack?'Family acknowledged':call?'Calling '+['Rahul','Meera','neighbour'][contact]:stage==='Act'?'Are you awake?':'Family response'}</b>
-      <p>{!online?'Showing the last stored sample.':ack?'Confirmed at '+ack.slice(11,19)+' UTC':call?'Simulated call · no phone dialled':stage==='Act'?'उठिए! कमरे से बाहर जाइए।':stage==='Recovery'?'Scripted recovery · no clearance implied':'Waiting for a simulated escalation.'}</p></div>
+      {awake ? <div><b>Occupant responded</b><p>{awake.slice(11,19)} UTC · Escalation skipped</p></div> : chain ? <Calls chain={chain}/> : <div><b>{!online?'Replay paused':ack?'Family acknowledged':call?'Calling '+['Rahul','Meera','neighbour'][contact]:stage==='Act'?'Are you awake?':'Family response'}</b>
+      <p>{!online?'Showing the last stored sample.':ack?'Confirmed at '+ack.slice(11,19)+' UTC':call?'Waiting for the call status':stage==='Act'?'उठिए! कमरे से बाहर जाइए।':stage==='Recovery'?'Scripted recovery · no clearance implied':'Waiting for a simulated escalation.'}</p></div>
       }
       {(call || stage==='Act') && online && !ack && !awake && (!chain || chain.callState==='calling') && <button disabled={busy} onClick={async()=>{
         setBusy(true)

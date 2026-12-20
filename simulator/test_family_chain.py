@@ -43,7 +43,9 @@ class Night:
         return msg["timestamp"]
 
     def run(self):
-        demo.night(self.table, self.publish, self.sleep, self.clock)
+        mode = demo.os.environ.get("CALLS","off")
+        control = demo.reserve(self.table, "replay", mode, self.clock())
+        demo.night(self.table, self.publish, self.sleep, self.clock, control)
         rows = json.loads(history({}, None)["body"])
         return rows, next(r for r in rows if r["timestamp"] == self.stamps["Call"])
 
@@ -55,7 +57,10 @@ def night(monkeypatch):
     monkeypatch.setenv("API_URL", API)
     with mock_aws():
         setup()
-        yield Night()
+        n = Night()
+        from types import SimpleNamespace
+        monkeypatch.setattr(demo, "time", SimpleNamespace(time=n.clock))
+        yield n
 
 
 @pytest.fixture
@@ -175,7 +180,7 @@ def test_daily_limit_stops_dialling(phone):
 def test_silent_twilio_hits_watchdog_and_stage_cap(phone):
     rows, call = phone.run()
     # No callbacks at all: Rahul fails at the 150 s watchdog, Meera is still ringing at the 240 s cap.
-    assert call["callState"] == "ended" and [c["status"] for c in call["calls"]] == ["failed", "ringing"]
+    assert call["callState"] == "ended" and [c["status"] for c in call["calls"]] == ["failed", "canceled"]
     assert sum(r["status"] == "Call" for r in rows) <= demo.HOLD // 2 + 5
     assert stages(rows)[-2:] == ["Recovery", "Baseline"]
 
@@ -184,3 +189,31 @@ def test_callbacks_refused_when_calls_are_not_twilio(night, monkeypatch):
     monkeypatch.setenv("CALLS", "fake")
     assert callback("status", 0, "2026-01-01T00:00:00Z", CallStatus="no-answer")["statusCode"] == 403
     assert demo.route({"routeKey": "GET /other"}, None)["statusCode"] == 404
+
+
+def test_real_calls_require_explicit_choice(phone):
+    assert demo.request_mode({}) is None
+    assert demo.request_mode({"body":"fake"}) == "fake"
+    assert demo.request_mode({"body":"confirm-real-calls"}) == "twilio"
+    assert demo.start({},None)["statusCode"] == 409
+
+
+def test_stop_requests_hangup_and_invalidates_live_callbacks(phone, monkeypatch):
+    requests = []
+    monkeypatch.setattr(demo,"twilio",lambda voice,path,**fields: requests.append((path,fields)) or {"sid":"CA1"})
+    control = demo.reserve(phone.table,"replay","twilio",phone.t)
+    incident = phone.publish(2700,"Call")
+    demo.begin(phone.table,incident,phone.t,control)
+    demo.begin(phone.table,incident,phone.t,control)
+    assert demo.arm({"body":"off"})["statusCode"] == 200
+    callback("status",0,incident,CallStatus="completed")
+    assert [path for path,_ in requests] == ["Calls.json","Calls/CA1.json"]
+    assert demo.row(phone.table,incident)["callState"] == "ended"
+    assert "CA1" not in history({},None)["body"]
+
+
+def test_phone_free_replay_on_twilio_stack(phone):
+    control = demo.reserve(phone.table,"replay","fake",phone.t)
+    demo.night(phone.table,phone.publish,phone.sleep,phone.clock,control)
+    assert not phone.dialled
+    assert demo.row(phone.table,phone.stamps["Call"])["callMode"] == "fake"

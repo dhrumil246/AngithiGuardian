@@ -1,8 +1,6 @@
 """Record the actual dashboard in one take. No credentials appear in the capture."""
 import argparse
 import json
-import subprocess
-import sys
 import os
 import time
 import base64
@@ -16,6 +14,8 @@ parser.add_argument("--aws", action="store_true")
 args = parser.parse_args()
 live = args.aws
 url = os.environ.get("DEMO_URL","http://localhost:5173")
+if live and url.rstrip("/") != json.loads(Path(".local/hosting.json").read_text())["origin"].rstrip("/"):
+    raise SystemExit("Expected the configured Amplify origin")
 marks = {}
 def mark(key):
     marks[key] = round(time.monotonic()-started,2)
@@ -67,14 +67,14 @@ with sync_playwright() as pw:
           source+"    ·    Raw MQ-7 ADC    ·    No gas exposure or real phone calls")
     page.wait_for_timeout(8000)
     if live:
-        process = subprocess.Popen([sys.executable,"-m","simulator.publish_simulated_readings","night","--aws"],
-                                   stdout=subprocess.DEVNULL)
+        family.get_by_text("Run the night · no calls", exact=True).click()
+        family.get_by_text("Scripted night started. No phones will ring.", exact=True).wait_for(timeout=16000)
     else:
-        family.get_by_text("Run the night",exact=True).click()
+        family.get_by_text("Run the night", exact=True).click()
     page.wait_for_timeout(1500)
     page.evaluate("document.querySelector('#slate').remove()")
     for stage in ("Baseline","Watch","Act","Call"):
-        page.locator(f'[data-stage="{stage}"] em').wait_for(timeout=16000)
+        page.locator(f'[data-stage="{stage}"]').wait_for(timeout=16000)
         mark(stage)
     family.get_by_text("Press 1 to answer",exact=True).wait_for(timeout=5000)
     page.wait_for_timeout(2500)
@@ -92,17 +92,15 @@ with sync_playwright() as pw:
     mark("response")
     page.screenshot(path="build/answered.png")
     for stage in ("Recovery","Baseline"):
-        page.locator(f'[data-stage="{stage}"] em').wait_for(timeout=17000)
+        page.locator(f'[data-stage="{stage}"]').wait_for(timeout=17000)
         mark("return"+stage)
     page.wait_for_timeout(3500)
-    if live:
-        assert process.wait(timeout=10)==0
     if live:
         import boto3
         from boto3.dynamodb.conditions import Key
         table=boto3.Session(profile_name="angithi",region_name="ap-south-1").resource("dynamodb").Table(json.loads(Path(".local/stack.json").read_text())["TableName"])
         rows=table.query(KeyConditionExpression=Key("deviceId").eq("device-001"),ScanIndexForward=False,Limit=49,ConsistentRead=True)["Items"]
-        receipt=next(r for r in rows if "acknowledgedAt" in r)
+        receipt=next(r for r in rows if "acknowledgedAt" in r and r.get("mode") == "simulated" and r.get("callMode") == "fake")
         mark("receipt")
         slate(page,"Live DynamoDB query   /   ap-south-1","The family response is stored.",
               "device-001    ·    Simulated Call    ·    Raw ADC "+str(receipt["rawAdc"]),
@@ -116,11 +114,11 @@ with sync_playwright() as pw:
     mark("architecture")
     slate(page,source,"One sample, end to end.",
           "MQTT over TLS → IoT Core → Lambda → DynamoDB. A Cognito-protected API serves history and records the family response.",
-          "Authenticated AWS run" if live else "Local test    ·    Rule envelope and DynamoDB emulated    ·    AWS deployment pending")
+          "Authenticated AWS run" if live else "Local test    ·    Rule envelope and DynamoDB emulated    ·    Local data only")
     page.wait_for_timeout(9500)
     mark("close")
     slate(page,"Angithi Guardian   /   Prototype","The next test belongs in a lab.",
-          "Verify the sensor against a calibrated reference. Test the vent and voice hardware before anyone relies on them.",
+          "The MQ-2 reports a raw signal. Measuring carbon monoxide requires suitable sensing hardware and calibration.",
           "Never use this prototype for life safety. Use a certified carbon monoxide alarm.")
     page.wait_for_timeout(8500)
     video=page.video

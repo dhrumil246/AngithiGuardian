@@ -20,7 +20,11 @@ We deployed in Mumbai. The simulator published over MQTT with an X.509 certifica
 
 The ESP32 sends raw GPIO34 readings over Wi-Fi and displays them on an OLED. We verified the MQ-2 label and readings on the authenticated dashboard. The earlier MQ-7 test produced readings near the ADC floor. Neither sensor has a verified calibration. We never convert ADC readings to ppm.
 
-The room outputs (vent, fan, heater cut and room voice) are simulated, and the window is not a physical actuator. The family calls are real. AWS called verified Twilio trial numbers one after another, and a contact pressed 1 on the phone. That happened in a scripted run and in a run triggered by the real MQ-2 while armed. The stages follow a rise in an uncalibrated signal, not a CO level. 112 is never dialled. Never rely on this prototype for life safety.
+The room outputs (vent, fan, heater cut and room voice) are simulated, and the window is not a physical actuator. The 20 December update makes phone-free rehearsals the default. An explicit confirmation enables real calls for one drill. AWS called verified Twilio trial numbers one after another, and a contact pressed 1 on the phone. That happened in a scripted run and in a run triggered by the real MQ-2 while armed. The stages follow a rise in an uncalibrated signal, not a CO level. 112 is never dialled. Never rely on this prototype for life safety.
+
+## What changed after the live test
+
+The dashboard keeps the current family response available through sensor gaps. The server prevents duplicate chains, rejects unstable baselines and stops escalation after cancellation. We retested these changes with fake contacts and verified the cloud-to-OLED display path on the physical device. The real-call evidence is from 19 December.
 
 ## Tools
 

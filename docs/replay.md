@@ -1,16 +1,37 @@
-# Run the hosted demonstration
+# Running the Angithi Guardian demo
 
-1. Open the Amplify URL in two browsers. Use the demo Cognito account created by the deployment. The deployer can find the password locally in the ignored file `.local/demo-password`. Do not include credentials in the video, repository or submission.
-2. On one screen, enable Voice for the prerecorded Amazon Polly Hindi prompts. Choose **Run the night** once. The second screen updates automatically. Use one publisher at a time.
-3. Watch for yellow Watch and orange Act. On builds with the occupant response feature, choose **I'm awake** during Act to skip the simulated family call, or leave it unanswered to continue to step 4. A phone response needs connectivity. Any signed-in demo viewer can press it, so it does not prove the occupant is safe. The room is an illustration of the planned local outputs. The device firmware currently sends only raw samples and connection status.
-4. On the second screen, choose **Press 1 to answer** during the red Call stage. Both screens should show the saved response. The contact names are fictional. The demo sends no real calls or SMS.
-5. Watch Recovery and then Baseline. After 15 seconds without a new sample the dashboard reports a missing signal. Wait 65 seconds between replay starts.
+**Choose the control labelled “no calls” for rehearsals.** With Twilio available, the separate real-call control opens a confirmation dialog. Approve it only for an authorized drill with all intended recipients' consent. Real calls may incur charges. Browser Voice only controls audio playback.
 
-The hosted button uses an authenticated Lambda to start a fixed sequence through the AWS IoT data API. It rejects a second start while a run is locked and checks for recent hardware activity. The recorded demonstration used the certificate-based MQTT publisher. Both paths use the same topic and validation, with explicit simulation labels. If testing hardware, keep all demo publishers stopped.
+## Phone-free walkthrough
+
+1. Sign in on two screens with the demo account. The operator keeps its password in the ignored file `.local/demo-password`. Do not include credentials in screenshots or a submission.
+2. With live MQ-2 data, choose **Arm sensor · no calls** to observe the hardware. For a repeatable staged walkthrough, stop the device publisher, wait at least 30 seconds and choose **Run the night · no calls**. The server refuses replay during recent hardware activity and blocks a second simultaneous drill.
+3. The scripted night advances through Watch and Act. Use **I'm awake** in Act to skip escalation, or let it reach Call. The model room is illustrative. A dashboard response is not proof of anyone's safety.
+4. On the other screen, choose **Press 1 to answer** while a contact is ringing. Both screens should display the saved response. A fake contact times out after 12 seconds. If all miss, the dashboard shows 112 as a suggested next step. It never dials 112.
+5. Stop an active drill using **Disarm and cancel calls** or **Stop replay and cancel calls**, even during a telemetry gap. The server rejects later escalation callbacks and requests termination of a known active Twilio call. A phone may still ring briefly or require manual hang-up if provider cancellation fails. A replay normally releases its lock when finished, with a five-minute fallback. Check that the dashboard returns to idle.
+
+## Real-call drills
+
+Use a network independent of the recipients' phones. On 19 December a data gap coincided with a call. Keep a phone-free rehearsal ready. In Twilio mode only, a separate **real calls** control offers either a scripted replay or hardware arming. It asks for confirmation on every run. Cancelling that dialog sends no request. No real-call test is part of the automated checks.
+
+One session owns one family chain, including after disconnects. A first-contact miss can move to the second and then the third. Signed Twilio callbacks record keypad 1. Answers from the shared app are recorded separately. The limit is 15 attempted calls per UTC day, including unsuccessful requests. No new escalation is allowed after 240 seconds from chain start or session expiry, whichever comes first. Contact outcomes remain available during the session independently of the last 200 telemetry rows.
+
+## Hardware behavior
+
+Arming requires five consecutive recent MQ-2 samples. The median of up to ten is the baseline. A 100-count spread or a value outside 41–2499 blocks arming. The session lasts at most ten minutes. Watch starts +100 above baseline and Act starts +200. A jump of at least 800, a reading at least 2500 or a reading at most 40 interrupts Watch or Act for a 30-second settling period. Existing calls require explicit cancellation. After 10 seconds in Act without an occupant response, the call chain starts. Once the chain finishes and the rise falls below +100, Recovery lasts ten quiet seconds before monitoring resumes. Stop the session before arming again.
+
+The OLED receives best-effort messages on `angithi/guardian/device-001/alert`. The board continues reading locally during outages. Escalation depends on connectivity. These counts do not measure CO concentration. Use the scripted demo for hazard scenarios. Keep fire, smoke and flammable vapours away from the sensor and model.
+
+## API and tests
+
+- Authenticated `GET /readings?view=dashboard` returns rows and server-side control state. Plain `GET /readings` keeps the original array format.
+- Send the plain-text body `fake` to `POST /arm` or `POST /replay` for a phone-free run. Real calls require Twilio configuration and the explicit confirmation body generated by the live control. Empty legacy requests are rejected on a Twilio stack. `POST /arm` with `off` cancels the current run.
+- The stack parameter `CallMode` permits `off` (fixed stages), `fake` (default simulated chain) or `twilio` (separate opt-in). `python -m simulator.setup_voice` configures the private SSM parameter. Keep provider credentials and numbers out of source control. Only use verified contacts on the trial account.
+- `python -m simulator.check_call_controls` uses a stub API and checks consent and cancellation. `python -m simulator.check_chain_ui` runs the local fake chain twice. `python -m simulator.check_hardware --sensor mq2` observes hosted samples without publishing. Hosted replay checks change demo history. Do not run them during hardware monitoring.
 
 ## Reproduce deployment from a fresh checkout
 
-Use an isolated account and a non-root development identity with the needed CloudFormation, IAM, IoT, Lambda, DynamoDB, API Gateway, Cognito and Amplify permissions. Install requirements-demo.txt and use AWS CLI v2 login for profile angithi. The scripts create AWS resources that can incur charges. Check the budget and removal instructions in [the runbook](mq7.md).
+Use an isolated account and a non-root development identity with the needed CloudFormation, IAM, IoT, Lambda, DynamoDB, API Gateway, Cognito, S3, SSM and Amplify permissions. Install requirements-demo.txt and use AWS CLI v2 login for profile angithi. The scripts create AWS resources that can incur charges. Check the budget and removal instructions in [the runbook](mq7.md).
 
 ```powershell
 python -m simulator.deploy
@@ -25,35 +46,8 @@ python -m simulator.verify_cloud
 python -m simulator.check_hosted
 ```
 
-The deployment creates an admin-only Cognito pool and an isolated account with email demo@example.invalid. No invitation is sent. The generated password and certificate files are private. The deployment script uses the same SAM template with inline Lambda code. The hosted script allows the Amplify origin and localhost on port 5173. Run this flow separately from manual SAM deployment.
+The deployment creates an admin-only Cognito pool and an isolated account with email demo@example.invalid. No invitation is sent. The generated password and certificate files are private. The deployment script uses the same SAM template with a Lambda ZIP in a private S3 bucket. The hosted script allows the Amplify origin and localhost on port 5173. Run this flow separately from manual SAM deployment.
 
 ## Recreate the video
 
 Use the previous environment with FFmpeg installed and the DEMO_URL variable set. Wait until no replay is running. Run `python -m simulator.record --aws`, then `python -m simulator.narrate` and `python -m simulator.mix`. Narration uses Polly in Mumbai and can incur charges. The output is build/Angithi-Guardian.mp4. The opening report and safety references are in [the writeup](submission.md). The family inset uses a captured mobile viewport from the second session. The response action runs against the hosted app. The receipt card uses the returned DynamoDB row. Hindi prompts are mixed into the recording at the observed stage changes.
-
-## Family call chain
-
-When the night reaches Call and nobody pressed **I'm awake**, AWS calls each contact in turn until someone presses 1. The order is Rahul, then Meera, then Neighbour. If nobody answers, the dashboard shows 112 as the next step. It never dials 112. The stack parameter `CallMode` selects the behaviour:
-
-| CallMode | What happens |
-|---|---|
-| `off` | The old fixed 14-second Call stage. Nobody is called. |
-| `fake` (default) | Nobody is dialled. Each contact rings on screen for 12 s. **Press 1 to answer** answers as whoever is ringing. |
-| `twilio` | Real calls through Twilio. A Hindi and English message says it is a drill and asks the person to press 1. Each phone rings for 25 s. A call that gets no answer, is busy, fails, or ends without the 1 key moves the chain on. Twilio's signed webhooks record the result. The dashboard button stays available as a fallback. |
-
-Safety limits: at most three calls per run and 15 per day (an AWS counter enforces this). The webhook rejects any request without a valid Twilio signature for this account. Phone numbers stay in the SSM SecureString `/angithi/voice` and never reach DynamoDB or the browser. A Call stage ends after 240 s whatever happens.
-
-```powershell
-python -m pytest simulator/test_family_chain.py -q   # virtual clock, no network
-python -m simulator.check_chain_ui                    # Chromium on the local emulator, fake calls
-python -m simulator.setup_voice                       # hidden prompts, read-only Twilio checks, then SAVE to SSM
-python -m simulator.deploy --origin <amplify origin> --calls twilio   # only for an approved live test
-```
-
-Twilio trial accounts can only call verified caller IDs, and each call starts with Twilio's trial announcement. The person presses any key to hear the message, then presses 1. Redeploy with `--calls fake` after live testing. Both `simulator.deploy` and `simulator.host` default to `fake`.
-
-## Armed real-sensor demo
-
-With the ESP32 sending live readings, **Arm sensor demo** on the dashboard takes the median of the latest readings as a baseline and arms for 10 minutes. While armed, each hardware sample gets a stage from its rise above that baseline. Watch starts at +100 counts and Act at +200. These levels come from the bench swab measurement: baseline about 145, noise about ±15, swab +200 to +550 for about 90 s. A wiring fault (a reading ≥ 2500 or ≤ 40, or a one-second jump ≥ 800) drops Watch or Act back to Armed and blocks escalation for 30 s. A loose ground read 2830, then 0. The dashboard shows *Signal jumped · check the wiring*. After 10 s in Act without **I'm awake**, the stage becomes Call and the family chain starts (fake or Twilio, following `CallMode`). Call holds while a contact is ringing. When the rise falls back below +60, the stage moves to Recovery, then back to Armed after 10 quiet seconds. The device's own samples drive the ring timeouts, so a disconnected ESP32 pauses fake-mode rings. Twilio callbacks still progress. When not armed, or after expiry, hardware stays Monitoring and never calls anyone. Trigger it only with a hand-sanitizer swab held 1–2 cm from the MQ-2. No flame, smoke, lighter gas or incense near the foam model. The thresholds measure a relative change in an uncalibrated signal, not a gas concentration.
-
-Lambda code now ships as one zip in the private bucket `angithi-raw-code-<account>-ap-south-1`, created by `simulator.deploy`. This replaced inline code, which had reached the 51,200-byte template limit.

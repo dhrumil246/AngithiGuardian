@@ -7,7 +7,7 @@ import boto3
 import pytest
 from moto import mock_aws
 
-from backend.raw import demo
+from backend.raw import demo, handler
 from backend.raw.handler import acknowledge, history, ingest
 from simulator.local import envelope, setup
 
@@ -20,7 +20,15 @@ def sensor(monkeypatch):
     with mock_aws():
         setup()
         table = boto3.resource("dynamodb").Table("demo")
-        clock = {"t": int(time.time()) - 60}
+        clock = {"t": int(time.time()) - 10}
+
+        class DeviceClock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime.fromtimestamp(clock["t"], tz)
+        monkeypatch.setattr(handler, "datetime", DeviceClock)
+        from types import SimpleNamespace
+        monkeypatch.setattr(demo, "time", SimpleNamespace(time=lambda: clock["t"]))
 
         def send(raw, count=1):
             for _ in range(count):
@@ -46,10 +54,10 @@ def test_unarmed_sensor_only_monitors(sensor):
 def test_arming_needs_live_readings_and_sets_median_baseline(sensor):
     send, table, _ = sensor
     assert demo.arm({})["statusCode"] == 409
-    for raw in (120, 140, 130, 500, 125, 135):
+    for raw in (120, 140, 130, 150, 125, 135):
         send(raw)
     reply = demo.arm({})
-    assert reply["statusCode"] == 200 and json.loads(reply["body"])["baseline"] == 135
+    assert reply["statusCode"] == 200 and json.loads(reply["body"])["baseline"] == 132
     assert send(140)["status"] == "Armed"
     assert demo.arm({"body": "off"})["statusCode"] == 200
     assert send(140)["status"] == "Monitoring"
@@ -70,9 +78,9 @@ def test_swab_rise_runs_watch_act_call_and_recovery(sensor):
     assert send(130)["status"] == "Call"            # the chain is still ringing, so Call holds
     assert demo.answer({"body": call["timestamp"]})["statusCode"] == 200
     assert send(130)["status"] == "Recovery"
-    assert send(130, demo.CLEAR_HOLD)["status"] == "Armed"
+    assert send(130, demo.CLEAR_HOLD)["status"] == "Monitoring"
     rows = json.loads(history({}, None)["body"])
-    assert statuses(rows) == ["Monitoring", "Armed", "Watch", "Act", "Call", "Recovery", "Armed"]
+    assert statuses(rows) == ["Monitoring", "Armed", "Watch", "Act", "Call", "Recovery", "Monitoring"]
     incident = next(r for r in rows if r["timestamp"] == call["timestamp"])
     assert incident["callState"] == "acknowledged" and incident["ackBy"] == "Rahul"
 
@@ -103,9 +111,9 @@ def test_im_awake_in_act_prevents_the_call(sensor):
 
 
 def test_expired_arm_is_ignored(sensor):
-    send, table, _ = sensor
+    send, table, clock = sensor
     send(130, 6)
-    table.put_item(Item={**demo.ARM, "baseline": 130, "expires": int(time.time()) - 1})
+    table.put_item(Item={**demo.ARM, "baseline": 130, "expires": clock["t"] - 1})
     assert send(900)["status"] == "Monitoring"
 
 
@@ -167,3 +175,68 @@ def test_notify_payload_matches_firmware_parser(monkeypatch):
     payload = sent[0]["payload"].decode()
     assert sent[0]["topic"] == demo.ALERT_TOPIC
     assert '"title":"CALLING"' in payload and '"detail":"Heet (1 of 3)"' in payload and '"blink":true' in payload
+
+
+@pytest.mark.parametrize("values", [[0]*6, [3000]*6, [120,140,130,500,125,135]])
+def test_faulty_or_unstable_baseline_is_refused(sensor, values):
+    send, table, clock = sensor
+    for value in values:
+        send(value)
+    assert demo.arm({})["statusCode"] == 409
+    assert not demo.armed(table, clock["t"])
+
+
+def test_stale_baseline_is_refused(sensor):
+    send, _, clock = sensor
+    send(145, 6)
+    clock["t"] += 31
+    assert demo.arm({})["statusCode"] == 409
+
+
+def test_gap_reuses_one_chain_and_stop_blocks_late_callback(sensor, monkeypatch):
+    send, table, clock = sensor
+    monkeypatch.setattr(demo, "RING", 100)
+    send(145, 6)
+    assert demo.arm({})["statusCode"] == 200
+    first = send(400, 12)["timestamp"]
+    clock["t"] += 16
+    assert send(400, 12)["stageSince"] == first
+    assert demo.dashboard(table, clock["t"])["chain"]["timestamp"] == first
+    assert len([r for r in handler.recent(table) if "callState" in r]) == 1
+    demo.arm({"body":"off"})
+    demo.outcome(table, first, 0, "no-key", clock["t"])
+    state = demo.row(table, first)
+    assert state["callState"] == "ended" and len(state["calls"]) == 1
+    assert send(400)["status"] == "Monitoring"
+
+
+def test_incident_outlives_history_but_not_deadline(sensor, monkeypatch):
+    send, table, clock = sensor
+    monkeypatch.setattr(demo, "RING", 500)
+    send(145, 6)
+    demo.arm({})
+    first = send(400, 12)["timestamp"]
+    # Fill the graph window without redialling or relying on wall-clock sleeps.
+    with table.batch_writer() as writer:
+        for _ in range(205):
+            writer.put_item(Item={**demo.key(demo.iso(clock["t"])), "status":"Call", "mode":"hardware",
+                                  "sensor":"mq2", "rawAdc":400, "receivedAt":demo.iso(clock["t"])})
+            clock["t"] += 1
+    response = json.loads(history({"queryStringParameters":{"view":"dashboard"}}, None)["body"])
+    assert len(response["rows"]) == 200 and not any("calls" in r for r in response["rows"])
+    assert response["control"]["chain"]["timestamp"] == first
+    clock["t"] += 40
+    assert demo.dashboard(table, clock["t"])["chain"]["callState"] == "ended"
+    assert send(400)["status"] == "Monitoring"
+    assert demo.row(table, first)["callState"] == "ended"
+
+
+def test_fake_arm_cannot_dial_on_live_stack(sensor, monkeypatch):
+    send, table, clock = sensor
+    monkeypatch.setenv("CALLS","twilio")
+    monkeypatch.setattr(demo,"config",lambda:pytest.fail("fake drill used Twilio credentials"))
+    send(145,6)
+    assert demo.arm({})["statusCode"] == 409
+    assert demo.arm({"body":"fake"})["statusCode"] == 200
+    assert send(400,12)["callMode"] == "fake"
+    assert demo.dashboard(table,clock["t"])["mode"] == "fake"

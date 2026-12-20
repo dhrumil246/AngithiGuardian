@@ -57,3 +57,8 @@
 .chain li[data-status=next] em {color:#ff9a8a}
 @keyframes pulse {50% {opacity:.35}}
 @media(prefers-reduced-motion:reduce){.rotor.on,.air,.chain li em{animation:none}}
+
+.call-mode {display:flex; flex-wrap:wrap; gap:6px 16px; margin:14px 0; font-size:.9rem; color:var(--color-muted)}
+.call-mode b, .raw-controls .live-call {color:#ffbf85}
+.raw-controls .live-call {border-color:#af7648; text-transform:none}
+.raw-controls button:disabled {opacity:.65; cursor:wait}

@@ -120,7 +120,7 @@ Resources:
       Policies:
         - Statement:
             - Effect: Allow
-              Action: dynamodb:Query
+              Action: [dynamodb:Query, dynamodb:GetItem]
               Resource: !GetAtt Readings.Arn
       Events:
         History:

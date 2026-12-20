@@ -22,7 +22,7 @@ npm ci
 npm run dev -- --mode mq7 --strictPort
 ```
 
-Open http://localhost:5173 using that exact hostname. Choose Run the night for the complete 49-sample sequence with a shared simulated acknowledgement and recovery. Choose Baseline for five samples, Rising for yellow Watch, or Critical for the entire 18-second sequence through orange Act and red Call. Replay Baseline to return. The local server advances on reads, emulates the rule envelope and DynamoDB in memory, and runs the same handlers. Closing it clears history. It skips MQTT, IAM and Cognito. Only the development server can use this fallback. For browser verification install Playwright with `python -m pip install playwright`, run `python -m playwright install chromium`, then `python simulator/check_ui.py` at the root.
+Open http://localhost:5173 using that exact hostname. Choose Run the night for the scripted sequence with a shared simulated acknowledgement and recovery. Choose Baseline for five samples, Rising for yellow Watch, or Critical for the entire 18-second sequence through orange Act and red Call. Replay Baseline to return. The local server advances on reads, emulates the rule envelope and DynamoDB in memory, and runs the same handlers. Closing it clears history. It skips MQTT, IAM and Cognito. Only the development server can use this fallback. For browser verification install Playwright with `python -m pip install playwright`, run `python -m playwright install chromium`, then `python simulator/check_ui.py` at the root.
 
 ## Deploy to Mumbai
 
@@ -57,7 +57,8 @@ The telemetry topic is angithi/guardian/device-001/telemetry. Example simulated 
 {"deviceId":"device-001","timestamp":"2026-12-17T12:00:00Z","sensor":"xcluma-mq7","rawAdc":1834,"adcResolution":12,"analogPin":34,"readingType":"raw_adc","mode":"simulated","demoStage":"Baseline"}
 ```
 
-Hardware uses mode hardware and omits demoStage. The authenticated POST /acknowledge route accepts the first timestamp of the active Call as a plain text body. POST /replay starts a fixed simulation with a 65-second lock. The simulator scripts stages independently of ADC magnitude. The trend compares with the preceding stored sample of the same mode within 15 seconds. Late arrivals do not recompute earlier results. The dashboard shows the latest contiguous mode within 120 samples. Connected means a sample arrived with a timestamp less than 15 seconds old. The firmware also publishes online/offline status without retention on angithi/guardian/device-001/status. The /commands and /events suffixes are reserved.
+The dashboard separates hardware and scripted data. It displays the latest 200 readings and fetches the active call chain independently. Use the [current drill controls](replay.md) for arming, phone-free replay, real-call confirmation and cancellation. The device receives OLED messages on the alert topic and publishes non-retained connectivity status.
+
 
 Confirmed inventory is an ESP32, breadboard, jumper wires and Xcluma four-pin MQ-7. AO was previously tested on GPIO 34. DO is unused. Confirm the reported GCC ground marking, VIN supply and safe AO voltage range before reconnecting. The module heater cycle and calibration remain unverified. Never generate gas for testing. This prototype cannot replace a certified alarm.
 

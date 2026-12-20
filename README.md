@@ -1,6 +1,6 @@
 # Angithi Guardian
 
-**What if nobody wakes up?** A real MQ-2 gas sensor on an ESP32 streams readings to AWS. When the demo is armed and the signal rises, the dashboard steps through Watch, Act and Call. AWS then phones the family one person at a time until someone presses 1. The prototype is uncalibrated and must never be used for life safety. Never produce CO, smoke or flame for a test.
+**What if nobody wakes up?** A real MQ-2 gas sensor on an ESP32 streams readings to AWS. When the demo is armed and the signal rises, the dashboard steps through Watch, Act and Call. With explicit real-call confirmation, AWS then phones the family one person at a time until someone presses 1. The prototype is uncalibrated and must never be used for life safety. Never produce CO, smoke or flame for a test.
 
 [Submission writeup](docs/submission.md) | [Demo and call-chain runbook](docs/replay.md) | [Hardware build](docs/mq7.md) | [Test evidence](docs/test-results.md)
 
@@ -8,26 +8,27 @@
 
 ## What works
 
-Verified on 19 December 2026. Details and timestamps are in [test evidence](docs/test-results.md).
+Hardware and real calls verified on 19 December 2026. The 20 December update adds a phone-free default and an explicit live-call confirmation. Details and timestamps are in [test evidence](docs/test-results.md).
 
 | | Result |
 |---|---|
 | Live sensor | ESP32 and MQ-2 send raw readings over Wi-Fi and X.509 MQTT to AWS IoT Core, then Lambda, DynamoDB and the dashboard. The OLED shows each reading. |
 | Real family calls | AWS calls each contact through Twilio. A Hindi and English message says it is a drill and asks for 1. Signed webhooks record the result. In two runs the first contact did not press 1, so the chain moved on and the second contact pressed 1. |
 | Sensor-triggered run | A hand-sanitizer swab raised the MQ-2 from about 145 to 300–690 counts. In the armed run, Armed went to Watch, then Act, then Call in 11 seconds, and the call chain was answered on a real phone. |
-| Safety guards | Arming expires after 10 minutes. A loose-wire spike never escalates. Calls are capped at 3 per run and 15 per day. **I'm awake** during Act cancels the calls. Phone numbers stay in an encrypted SSM parameter, never in the database or browser. |
+| Safety guards | Arming expires after 10 minutes. The recorded loose-wire spikes triggered a 30-second pause. Calls are capped at 3 per run and 15 per day. **I'm awake** during Act cancels the calls. Phone numbers stay in an encrypted SSM parameter, never in the database or browser. |
 
 ## What is simulated
 
 - The vent, fan, heater cut and room voice are dashboard animations. We dropped the physical servo window after the MG90S failed to move on the bench.
 - Stages come from a rise in uncalibrated ADC counts above the baseline taken when armed. They are not CO concentrations.
 - 112 is shown as the next step when nobody answers. It is never dialled.
-- **Run the night** replays scripted readings. The family calls in that run follow the stack's `CallMode`: `fake`, `twilio` or `off`.
+- **Run the night** replays scripted readings. Choose **no calls** for rehearsal. Only the separately confirmed real-call option can dial phones.
 - On the Twilio trial, every call starts with Twilio's announcement and can only reach verified numbers.
 
 ```mermaid
 flowchart LR
   ESP[ESP32, MQ-2, OLED] -->|MQTT, X.509| IoT[AWS IoT Core]
+  IoT -->|OLED alerts| ESP
   Replay[Replay Lambda] --> IoT
   IoT --> Rule[IoT Rule] --> Ingest[Lambda: ingest and stages] --> DB[(DynamoDB)]
   App[Amplify dashboard] -->|Cognito JWT| API[API Gateway]
@@ -42,7 +43,7 @@ flowchart LR
 
 ## Try it
 
-- **Hosted:** open the [Amplify dashboard](https://demo.dizlyvz2hi0rf.amplifyapp.com) with the demo login. Press **Run the night**, or, with the ESP32 live, **Arm sensor demo** and hold a sanitizer swab 1–2 cm from the sensor. Answer from the phone, or press **Press 1 to answer** on a second screen.
+- **Hosted:** open the [Amplify dashboard](https://demo.dizlyvz2hi0rf.amplifyapp.com) with the demo login. Choose **Arm sensor · no calls** for live monitoring or stop the device, wait 30 seconds and choose **Run the night · no calls** for a scripted rehearsal. Use the [runbook](docs/replay.md) before a real-call test.
 - **Local, no credentials:** `python -m simulator.local`, then in `web/` run `npm ci` and `npm run dev -- --mode mq7 --strictPort` with no AWS variables set. Calls are fake.
 - **Checks:** `python -m pytest simulator backend/tests -q`, `python -m simulator.check_chain_ui`, and in `web/`, `npm run lint` and `npm run build -- --mode mq7`.
 

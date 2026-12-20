@@ -81,7 +81,9 @@ def ingest(event, context):
         demo.announce(prior, status, extra)
     if data["mode"] == "hardware" and status == "Call" and os.environ.get("CALLS", "off") != "off":
         if extra["stageSince"] == data["timestamp"]:
-            demo.begin(db, data["timestamp"], now.timestamp())  # the armed sensor reached Call: start the chain
+            control = demo.armed(db, now.timestamp())
+            if control and control["runId"] == extra["runId"]:
+                demo.begin(db, data["timestamp"], now.timestamp(), control)  # the armed sensor reached Call: start the chain
         else:
             demo.tick(db, extra["stageSince"], now.timestamp())  # device samples drive the ring timeouts
     return "stored"
@@ -108,8 +110,12 @@ def timeline(db):
 
 
 def history(event, context):
+    db = table()
+    result = timeline(db)
+    if (event.get("queryStringParameters") or {}).get("view") == "dashboard":
+        result = {"rows":result, "control":demo.dashboard(db, datetime.now(timezone.utc).timestamp())}
     return {"statusCode": 200, "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"},
-            "body": json.dumps(timeline(table()), default=int)}
+            "body": json.dumps(result, default=int)}
 
 
 def acknowledge(event, context):
