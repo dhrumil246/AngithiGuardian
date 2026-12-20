@@ -1,5 +1,11 @@
 # Running the Angithi Guardian demo
 
+## Public walkthrough
+
+[Try the interactive demo](https://demo.dizlyvz2hi0rf.amplifyapp.com/?demo=1) or choose **Try Interactive Demo** below the login form. Each browser tab has its own 48-second simulated scenario. Pause, restart, enable voice prompts or exit at any point. If you let all three fictional contacts miss the call, the demo displays the outcome without dialling anyone. No credentials, device, or API requests are involved. The remaining instructions cover the separate authenticated workflow.
+
+To test the visitor route after building the web app in mq7 mode, run `python -m simulator.check_visitor`. Add `--hosted` to check the configured Amplify site.
+
 **Choose the control labelled “no calls” for rehearsals.** With Twilio available, the separate real-call control opens a confirmation dialog. Approve it only for an authorized drill with all intended recipients' consent. Real calls may incur charges. Browser Voice only controls audio playback.
 
 ## Phone-free walkthrough

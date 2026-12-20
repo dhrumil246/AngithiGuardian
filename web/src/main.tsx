@@ -2,9 +2,12 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles/app.css'
 import App from './App.tsx'
+import VisitorDemo from './VisitorDemo'
 import RawMonitor from './RawMonitor'
 
 const raw = import.meta.env.MODE === 'mq7' || import.meta.env.VITE_MQ7 === 'true'
+
+const demo = raw && new URLSearchParams(location.search).get('demo') === '1'
 
 // Phone alerts need the service worker (public/sw.js); the app itself works without it.
 if (!raw && 'serviceWorker' in navigator) {
@@ -18,6 +21,6 @@ if (!raw && 'serviceWorker' in navigator) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {raw ? <RawMonitor /> : <App />}
+    {demo ? <VisitorDemo /> : raw ? <RawMonitor /> : <App />}
   </StrictMode>,
 )

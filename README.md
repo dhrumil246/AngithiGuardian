@@ -2,11 +2,13 @@
 
 **What if nobody wakes up?** A real MQ-2 gas sensor on an ESP32 streams readings to AWS. When the demo is armed and the signal rises, the dashboard steps through Watch, Act and Call. With explicit real-call confirmation, AWS then phones the family one person at a time until someone presses 1. The prototype is uncalibrated and must never be used for life safety. Never produce CO, smoke or flame for a test.
 
-[Watch the WinterHacks demo on YouTube](https://youtu.be/2RBTKclk8K0) | [Architecture diagram](docs/architecture/demo.png) | [Hosted dashboard (sign-in required)](https://demo.dizlyvz2hi0rf.amplifyapp.com/)
+[**Try the interactive demo**](https://demo.dizlyvz2hi0rf.amplifyapp.com/?demo=1) | [Watch the WinterHacks demo on YouTube](https://youtu.be/2RBTKclk8K0) | [Architecture diagram](docs/architecture/demo.png) | [Hosted dashboard (sign-in required)](https://demo.dizlyvz2hi0rf.amplifyapp.com/)
 
 **For judges**
 
-Start with the video. It shows the miniature house, an illustrated gas buildup, a real phone call and the acknowledgement recorded by AWS. The video and test evidence are public. The dashboard requires an authorized account because it includes real-call controls.
+Open the interactive demo without signing in. Let the warning run for 18 seconds, then choose **Press 1 to answer**. Or wait eight more seconds to see the second contact ring. Restart and choose **I'm awake** during Act to stop escalation early.
+
+The public demo runs in your browser with scripted data and fictional contacts. It cannot reach the device or make calls. The video shows the real Twilio call and the acknowledgement recorded by AWS. The separate live dashboard requires an authorized account.
 
 [Submission writeup](docs/submission.md) | [Demo and call-chain runbook](docs/replay.md) | [Hardware build](docs/mq7.md) | [Test evidence](docs/test-results.md)
 

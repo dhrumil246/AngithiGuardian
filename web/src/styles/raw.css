@@ -62,3 +62,19 @@
 .call-mode b, .raw-controls .live-call {color:#ffbf85}
 .raw-controls .live-call {border-color:#af7648; text-transform:none}
 .raw-controls button:disabled {opacity:.65; cursor:wait}
+
+.demo-entry { max-width:400px; margin:24px auto; padding:20px; border-radius:20px; background:var(--color-paper-2); text-align:center }
+.demo-entry .btn { background:#8cd7cd; color:#12141e }
+.demo-entry p,.demo-guide { margin:12px 0 0; color:var(--color-muted); font-size:.94rem; line-height:1.5 }
+.visitor .demo-guide { color:var(--signal); min-height:1.5em }
+.visitor .evidence a { color:#8cd7cd }
+.visitor .raw-events .raw-line { text-transform:none; justify-content:start; gap:16px }
+.visitor .raw-controls button { min-height:42px }
+.visitor .family button { min-height:44px }
+.visitor .chain li span { white-space:normal }
+@media(max-width:820px) {
+  .visitor .raw-note { margin-bottom:14px }
+  .visitor .demo-guide { min-height:3em }
+  .visitor .family button { order:-1; width:100% }
+  .visitor .night { gap:10px }
+}
