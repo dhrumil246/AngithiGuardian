@@ -17,6 +17,12 @@ constexpr unsigned SAMPLE_MS = 1000;
 constexpr int PIN_ADC = 34;
 constexpr char STATUS_TOPIC[] = "angithi/guardian/device-001/status";
 constexpr char TOPIC[] = "angithi/guardian/device-001/telemetry";
+// Text from AWS for the OLED: stage changes of the armed demo and who is answering the family call.
+constexpr char ALERT_TOPIC[] = "angithi/guardian/device-001/alert";
+constexpr unsigned long ALERT_MS = 120000;
+struct Alert { char title[24]; char detail[32]; bool blink; unsigned long at; };
+Alert alert{};
+portMUX_TYPE alertLock = portMUX_INITIALIZER_UNLOCKED;
 struct Sample { int raw; time_t utc; };
 QueueHandle_t latest;
 #ifdef USE_MQ2
@@ -46,9 +52,63 @@ void startDisplay() {
   Serial.println("OLED unavailable on SDA21 SCK22");
 }
 
+// Copies a string value from the backend's flat JSON. Non-ASCII becomes '?', so the font can draw it.
+void field(const char* json, const char* key, char* out, size_t size) {
+  char pattern[16];
+  snprintf(pattern, sizeof pattern, "\"%s\":\"", key);
+  const char* p = strstr(json, pattern);
+  size_t n = 0;
+  if (p)
+    for (p += strlen(pattern); *p && *p != '"' && n + 1 < size; ++p) out[n++] = *p >= 32 && *p < 127 ? *p : '?';
+  out[n] = 0;
+}
+
+void onAlert(char*, byte* payload, unsigned length) {
+  char json[256];
+  length = min(length, (unsigned)sizeof json - 1);
+  memcpy(json, payload, length);
+  json[length] = 0;
+  Alert next{};
+  field(json, "title", next.title, sizeof next.title);
+  field(json, "detail", next.detail, sizeof next.detail);
+  next.blink = strstr(json, "\"blink\":true") != nullptr;
+  next.at = millis();
+  portENTER_CRITICAL(&alertLock);
+  alert = next;
+  portEXIT_CRITICAL(&alertLock);
+  Serial.printf("Alert: %s | %s\n", next.title, next.detail);
+}
+
+void statusLine(int y) {
+  oled.setCursor(3, y);
+  oled.print(!NETWORK_ENABLED ? "USB only" : WiFi.status() != WL_CONNECTED ?
+             "Wi-Fi offline" : brokerOnline.load() ? "AWS IoT connected" : "AWS connecting...");
+}
+
 void render(int raw) {
   if (!hasDisplay) return;
+  Alert a;
+  portENTER_CRITICAL(&alertLock);
+  a = alert;
+  portEXIT_CRITICAL(&alertLock);
   oled.clearDisplay();
+  if (a.title[0] && millis() - a.at < ALERT_MS) {
+    // The title fills the top 16 rows, the yellow band on two-colour modules.
+    const size_t len = strlen(a.title);
+    oled.setTextSize(len <= 10 ? 2 : 1);
+    oled.setCursor(len <= 10 ? (128 - 12 * len) / 2 : 0, len <= 10 ? 0 : 4);
+    oled.print(a.title);
+    oled.setTextSize(1);
+    oled.setCursor(0, 22);
+    oled.print(a.detail);
+    oled.setCursor(3, 38);
+    oled.printf("%s ADC %d", sensorLabel, raw);
+    statusLine(53);
+    oled.invertDisplay(a.blink && millis() / 1000 % 2);
+    oled.display();
+    return;
+  }
+  oled.invertDisplay(false);
   oled.setTextSize(1);
   oled.setCursor(16, 3);
   oled.print("ANGITHI GUARDIAN");
@@ -59,9 +119,7 @@ void render(int raw) {
   oled.setCursor(75, 19);
   oled.print(raw);
   oled.setTextSize(1);
-  oled.setCursor(3, 39);
-  oled.print(!NETWORK_ENABLED ? "USB only" : WiFi.status() != WL_CONNECTED ?
-             "Wi-Fi offline" : brokerOnline.load() ? "AWS IoT connected" : "AWS connecting...");
+  statusLine(39);
   oled.setCursor(3, 53);
   oled.print(raw <= 3 || raw == 4095 ? "CHECK SIGNAL" : "Uncalibrated demo");
   oled.display();
@@ -76,6 +134,7 @@ void network(void*) {
   PubSubClient mqtt(tls);
   mqtt.setServer(ENDPOINT, 8883);
   mqtt.setBufferSize(512);
+  mqtt.setCallback(onAlert);
   WiFi.mode(WIFI_STA);
   WiFi.begin(SSID, PASSWORD);
   configTime(0, 0, "pool.ntp.org", "time.google.com");
@@ -93,11 +152,11 @@ void network(void*) {
       brokerOnline = false;
       if (state != WL_CONNECTED) WiFi.reconnect();
       else if (time(nullptr) >= 1700000000 &&
-               // The device policy permits ordinary publishes only, including the will.
+               // The device policy permits ordinary publishes (including the will) and the alert subscription.
                mqtt.connect("AngithiGuardian_ESP32", STATUS_TOPIC, 1, false,
                             "{\"mode\":\"hardware\",\"state\":\"offline\"}")) {
         mqtt.publish(STATUS_TOPIC, "{\"mode\":\"hardware\",\"state\":\"online\"}", false);
-        Serial.println("MQTT connected");
+        Serial.println(mqtt.subscribe(ALERT_TOPIC, 1) ? "MQTT connected, alerts subscribed" : "MQTT connected, alert subscribe failed");
         retry = 1000;
         continue;
       }

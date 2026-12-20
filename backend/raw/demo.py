@@ -19,6 +19,7 @@ import boto3
 from boto3.dynamodb.conditions import Key
 
 TOPIC = "angithi/guardian/device-001/telemetry"
+ALERT_TOPIC = "angithi/guardian/device-001/alert"  # short text for the device OLED
 BASE = [1834, 1836, 1833, 1835, 1834]
 RISE = [1880, 1940, 2030, 2130, 2250]
 SCENARIOS = {
@@ -53,6 +54,15 @@ WATCH_RISE, ACT_RISE = 100, 200
 FAULT_HIGH, FAULT_LOW, FAULT_STEP, SETTLE = 2500, 40, 800, 30
 ACT_HOLD, CLEAR_HOLD = 10, 10   # seconds in Act before Call (the I'm awake window), quiet seconds before re-arming
 FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+
+
+def notify(title, detail="", blink=False):
+    """Best effort: a failed publish never affects the run. Compact JSON, as the firmware's parser expects."""
+    try:
+        payload = json.dumps({"title": title, "detail": detail, "blink": blink}, separators=(",", ":"))
+        boto3.client("iot-data").publish(topic=ALERT_TOPIC, qos=0, payload=payload.encode())
+    except Exception as exc:
+        print(json.dumps({"notify_error": type(exc).__name__}))
 
 
 def reading(raw, stage, when):
@@ -205,6 +215,7 @@ def begin(table, incident, now):
     names = contacts()
     if save(table, incident, None, callMode=os.environ["CALLS"], callState="calling", callIndex=0,
             contacts=names, calls=[step(names[0], now)], ringAt=int(now)):
+        notify("CALLING", f"{names[0]} (1 of {len(names)})", True)
         dial(table, incident, 0, now)
 
 
@@ -227,9 +238,11 @@ def outcome(table, incident, index, status, now):
     calls, names = state["calls"], state["contacts"]
     calls[index].update(status=status, at=iso(now))
     if index + 1 == len(names):
-        save(table, incident, index, calls=calls, callState="exhausted")
+        if save(table, incident, index, calls=calls, callState="exhausted"):
+            notify("NO ANSWER", "Next: 112 (not dialled)", True)
     elif save(table, incident, index, calls=calls + [step(names[index + 1], now)],
               callIndex=index + 1, ringAt=int(now)):
+        notify("CALLING", f"{names[index + 1]} ({index + 2} of {len(names)})", True)
         dial(table, incident, index + 1, now)
 
 
@@ -243,6 +256,7 @@ def confirm(table, incident, index, via, now):
     name = calls[index]["name"]
     if save(table, incident, index, calls=calls, callState="acknowledged", ackBy=name, ackVia=via,
             acknowledgedAt=iso(now)):
+        notify(name.upper()[:10], "is coming: pressed 1" if via == "phone" else "is coming: answered")
         return name
 
 
@@ -369,11 +383,27 @@ def sensor_stage(table, data, prior, now):
     return new, dict(extra, stageSince=since if new == stage else data["timestamp"])
 
 
+SCREEN = {"Armed": ("ARMED", "Watching the sensor"), "Watch": ("WATCH", "Signal rising"),
+          "Act": ("WAKE UP!", "Press I'm awake", True), "Recovery": ("RECOVERY", "Signal falling"),
+          "Monitoring": ("",)}
+
+
+def announce(prior, status, extra):
+    """OLED text for an armed hardware stage change. Call is announced by the chain itself."""
+    if extra.get("faultAt") and not (prior or {}).get("faultAt"):  # first sample of a new fault
+        notify("CHECK WIRE", "Signal jumped: paused", True)
+    else:
+        before = (prior or {}).get("status") or "Monitoring"
+        if status != before and status in SCREEN and (before, status) != ("Monitoring", "Armed"):  # arm() says ARMED
+            notify(*SCREEN[status])
+
+
 def arm(event):
     """Arm (or with body off, disarm) the real-sensor demo for 10 minutes, with a baseline from live readings."""
     table, now = boto3.resource("dynamodb").Table(os.environ["TABLE"]), time.time()
     if (event.get("body") or "") == "off":
         table.delete_item(Key=ARM)
+        notify("")  # clears the OLED alert
         return {"statusCode": 200, "body": "Disarmed"}
     rows = [r for r in table.query(KeyConditionExpression=Key("deviceId").eq("device-001"), Limit=20,
                                    ScanIndexForward=False, ConsistentRead=True)["Items"]
@@ -385,6 +415,7 @@ def arm(event):
     values = sorted(int(r["rawAdc"]) for r in rows[:10])
     baseline, expires = values[len(values) // 2], int(now) + ARM_SECONDS
     table.put_item(Item={**ARM, "baseline": baseline, "expires": expires})
+    notify("ARMED", f"Baseline {baseline}")
     return {"statusCode": 200, "body": json.dumps({"baseline": baseline, "until": iso(expires)})}
 
 

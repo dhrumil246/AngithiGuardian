@@ -77,6 +77,8 @@ def ingest(event, context):
         db.put_item(Item=item, ConditionExpression="attribute_not_exists(deviceId)")
     except db.meta.client.exceptions.ConditionalCheckFailedException:
         return "duplicate"
+    if data["mode"] == "hardware":
+        demo.announce(prior, status, extra)
     if data["mode"] == "hardware" and status == "Call" and os.environ.get("CALLS", "off") != "off":
         if extra["stageSince"] == data["timestamp"]:
             demo.begin(db, data["timestamp"], now.timestamp())  # the armed sensor reached Call: start the chain
@@ -133,4 +135,6 @@ def acknowledge(event, context):
                    UpdateExpression=f"SET {field} = if_not_exists({field}, :now)",
                    ConditionExpression="attribute_exists(deviceId)",
                    ExpressionAttributeValues={":now": datetime.now(timezone.utc).strftime(FORMAT)})
+    if occupant:
+        demo.notify("AWAKE", "Calls cancelled")
     return {"statusCode": 200, "body": "Simulated response recorded"}

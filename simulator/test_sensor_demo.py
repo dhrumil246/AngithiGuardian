@@ -138,3 +138,32 @@ def test_recorded_swab_reaches_call(sensor):
     swab = [202, 352, 322, 391, 448, 361, 306, 358, 343, 332, 419, 534, 545, 542, 530, 535, 592, 576, 530]
     stages = [send(raw)["status"] for raw in swab]
     assert stages[0] == "Armed" and "Watch" in stages and stages[-1] == "Call"
+
+
+def test_oled_hears_each_step(sensor, monkeypatch):
+    send, _, _ = sensor
+    shown = []
+    monkeypatch.setattr(demo, "notify", lambda title, detail="", blink=False: shown.append(title))
+    send(145, 6)
+    demo.arm({})
+    send(145)
+    send(145 + demo.WATCH_RISE)
+    send(145 + demo.ACT_RISE, demo.ACT_HOLD + 1)
+    call = send(145 + demo.ACT_RISE)
+    demo.answer({"body": call["stageSince"]})
+    send(2900)
+    demo.arm({"body": "off"})
+    assert shown == ["ARMED", "WATCH", "WAKE UP!", "CALLING", "RAHUL", "CHECK WIRE", ""]
+
+
+def test_notify_payload_matches_firmware_parser(monkeypatch):
+    sent = []
+
+    class Client:
+        def publish(self, **kwargs):
+            sent.append(kwargs)
+    monkeypatch.setattr(demo.boto3, "client", lambda name: Client())
+    demo.notify("CALLING", "Heet (1 of 3)", True)
+    payload = sent[0]["payload"].decode()
+    assert sent[0]["topic"] == demo.ALERT_TOPIC
+    assert '"title":"CALLING"' in payload and '"detail":"Heet (1 of 3)"' in payload and '"blink":true' in payload

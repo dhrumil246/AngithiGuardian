@@ -43,6 +43,13 @@ Resources:
             Resource:
               - !Sub arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/angithi/guardian/device-001/telemetry
               - !Sub arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/angithi/guardian/device-001/status
+          # OLED text from the backend. The device may only listen on its own alert topic.
+          - Effect: Allow
+            Action: iot:Subscribe
+            Resource: !Sub arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/angithi/guardian/device-001/alert
+          - Effect: Allow
+            Action: iot:Receive
+            Resource: !Sub arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/angithi/guardian/device-001/alert
   Readings:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -65,6 +72,9 @@ Resources:
           API_URL: !Sub https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}
       Policies:
         - Statement:
+            - Effect: Allow
+              Action: iot:Publish
+              Resource: !Sub arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/angithi/guardian/device-001/alert
             - Effect: Allow
               Action: [dynamodb:Query, dynamodb:PutItem, dynamodb:GetItem, dynamodb:UpdateItem]
               Resource: !GetAtt Readings.Arn
@@ -123,6 +133,9 @@ Resources:
       Policies:
         - Statement:
             - Effect: Allow
+              Action: iot:Publish
+              Resource: !Sub arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/angithi/guardian/device-001/alert
+            - Effect: Allow
               Action: [dynamodb:Query, dynamodb:UpdateItem]
               Resource: !GetAtt Readings.Arn
       Events:
@@ -146,7 +159,9 @@ Resources:
               Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${VoiceParameter}
             - Effect: Allow
               Action: iot:Publish
-              Resource: !Sub arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/angithi/guardian/device-001/telemetry
+              Resource:
+                - !Sub arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/angithi/guardian/device-001/telemetry
+                - !Sub arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/angithi/guardian/device-001/alert
   StartReplay:
     Type: AWS::Serverless::Function
     Properties:
@@ -156,6 +171,9 @@ Resources:
           WORKER: !Ref ReplayWorker
       Policies:
         - Statement:
+            - Effect: Allow
+              Action: iot:Publish
+              Resource: !Sub arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/angithi/guardian/device-001/alert
             - Effect: Allow
               Action: [dynamodb:Query, dynamodb:PutItem, dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:DeleteItem]
               Resource: !GetAtt Readings.Arn
